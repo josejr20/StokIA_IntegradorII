@@ -7,7 +7,7 @@ const { initSocket } = require('./src/config/socket');
 start().then(() => {
   // Crear el server HTTP con la app Express
   const server = http.createServer(app);
-  const PORT = process.env.PORT || 3000;
+  const PORT = process.env.PORT || 3100;
 
   // Inicializar Socket.IO
   const io = initSocket(server);

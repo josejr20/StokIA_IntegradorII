@@ -27,7 +27,7 @@ module.exports = {
   AUTH_RATE_LIMIT_MAX: parseInt(process.env.AUTH_RATE_LIMIT_MAX, 10) || 10,
   ML_SERVICE_URL: process.env.ML_SERVICE_URL || 'http://localhost:8001',
   ML_SERVICE_TOKEN: process.env.ML_SERVICE_TOKEN || '',
-  PORT: parseInt(process.env.PORT, 10) || 3000,
+  PORT: parseInt(process.env.PORT, 10) || 3100,
   NODE_ENV: process.env.NODE_ENV || 'development',
   LOG_LEVEL: process.env.LOG_LEVEL || 'info'
 };
