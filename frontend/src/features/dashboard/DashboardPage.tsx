@@ -1,4 +1,3 @@
-﻿
 import { useState } from 'react'
 import { useKpis, useAlertasPaginadas } from './api'
 import { useAuth } from '@/auth/AuthContext'
@@ -190,7 +189,14 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {puedeVerKpis && <PrediccionesDashboard />}
+      {puedeVerKpis && (
+        <section
+          aria-label="Predicciones de demanda"
+          className="space-y-4"
+        >
+          <PrediccionesDashboard />
+        </section>
+      )}
       {puedeVerKpis && <StockDashboard />}
     </div>
   )
