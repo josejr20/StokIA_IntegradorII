@@ -8,8 +8,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const calculo = require('../src/services/kpiGeneralesCalculo');
-const { obtenerKpisGenerales } = require('../src/services/kpiGeneralesService');
+const calculo = require('../../src/services/kpiGeneralesCalculo');
+const { obtenerKpisGenerales } = require('../../src/services/kpiGeneralesService');
 
 const AHORA = new Date('2026-11-26T15:00:00Z'); // 26/11/2026 10:00 en Perú
 

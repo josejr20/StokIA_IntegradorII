@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/auth/AuthContext'
 import { api } from '@/lib/api'
 import { AlertasVencimientoPanel } from './AlertasVencimientoPanel'
+import { IndicadoresGeneralesPanel } from './IndicadoresGeneralesPanel'
 import { useKpis } from './api'
 import PrediccionesDashboard from './PrediccionesDashboard'
 import StockDashboard from './StockDashboard'
@@ -397,6 +398,7 @@ export default function DashboardPage() {
           ))}
         </div>
       )}
+      {puedeVerKpis && <IndicadoresGeneralesPanel />}
       {puedeVerAlertas && (
         <section
           className="space-y-5 rounded-xl border bg-white p-5"

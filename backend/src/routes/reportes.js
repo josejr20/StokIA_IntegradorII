@@ -15,6 +15,7 @@ const {
 const {
   exportarReporte
 } = require('../controllers/reporteExportacionController');
+const { kpisGenerales } = require('../controllers/kpiGeneralesController');
 
 const router = Router();
 
@@ -43,6 +44,36 @@ router.get(
   '/kpis',
   verificarPermiso('ver_kpis'),
   kpis
+);
+
+/**
+ * @openapi
+ * /api/reportes/kpis/generales:
+ *   get:
+ *     summary: Obtener indicadores generales por periodo
+ *     tags: [Reportes]
+ *     parameters:
+ *       - in: query
+ *         name: periodo
+ *         schema:
+ *           type: string
+ *           enum: [30d, 90d, 180d, 365d, mes_actual, mes_anterior, personalizado]
+ *       - in: query
+ *         name: desde
+ *         schema: { type: string, format: date }
+ *       - in: query
+ *         name: hasta
+ *         schema: { type: string, format: date }
+ *     responses:
+ *       '200':
+ *         description: Indicadores de rotación y mermas evitadas
+ *       '400':
+ *         description: Periodo o fechas no válidos
+ */
+router.get(
+  '/kpis/generales',
+  verificarPermiso('ver_kpis'),
+  kpisGenerales
 );
 
 /**

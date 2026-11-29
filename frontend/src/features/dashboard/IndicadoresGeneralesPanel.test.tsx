@@ -96,8 +96,12 @@ describe('IndicadoresGeneralesPanel (US-34)', () => {
     ))
   })
 
-  it('muestra el error del servidor si el periodo es inválido', async () => {
-    getMock.mockRejectedValue(new Error('El periodo no puede superar 366 días'))
+  it('muestra los errores de la consulta', async () => {
+    getMock.mockResolvedValue({
+      get data() {
+        throw new Error('El periodo no puede superar 366 días')
+      },
+    })
     montar()
     expect((await screen.findByRole('alert')).textContent).toContain('366 días')
   })

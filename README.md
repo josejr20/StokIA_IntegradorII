@@ -87,6 +87,10 @@ Para una base nueva, usar este orden real de carga:
 
 Documentación completa en Swagger UI: `http://localhost:3000/api-docs`
 
+## KPIs generales (US-34)
+
+`GET /api/reportes/kpis/generales` calcula la rotación de inventario y una estimación de mermas evitadas. Acepta `periodo=30d|90d|180d|365d|mes_actual|mes_anterior`; para un rango propio, use `periodo=personalizado&desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (máximo 366 días). Si falta historial suficiente, la respuesta lo indica en `suficiente` y detalla los motivos en `razones`, en vez de presentar resultados como si fueran cero.
+
 ## Autenticación y permisos
 
 - JWT en cookie HttpOnly (`access_token`) + refresh token rotativo (`refresh_token`)
