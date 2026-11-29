@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
@@ -43,10 +42,18 @@ export default function DashboardPage() {
   } = useQuery({
     queryKey: ['preferencias-dashboard', usuario?.id],
     enabled: Boolean(usuario?.id),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    retry: 2,
     queryFn: async () => {
       const respuesta = await api.get<{
         data: PreferenciaDashboard[]
       }>('/preferencias')
+
+      if (!Array.isArray(respuesta.data)) {
+        throw new Error('La respuesta de preferencias no tiene un formato válido.')
+      }
 
       return respuesta.data.find(
         (preferencia) => preferencia.clave === CLAVE_PREFERENCIA
