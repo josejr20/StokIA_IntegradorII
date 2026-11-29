@@ -3,6 +3,8 @@ const { Alerta } = require('../models');
 const { NotificacionCorreo } = require('../models');
 const { AlertaDto } = require('../dtos/alertaDto');
 const alertaService = require('../services/alertaService');
+const alertaVencimientoService = require('../services/alertaVencimientoService');
+const { AlertaError } = alertaVencimientoService;
 const logger = require('../utils/logger');
 
 const listar = async (req, res, next) => {
@@ -98,8 +100,19 @@ const marcarVista = async (req, res, next) => {
   catch (error) { next(error); }
 };
 const atender = async (req, res, next) => {
-  try { const alerta = await Alerta.findByPk(req.params.id); if (!alerta) return res.status(404).json({ error: 'Alerta no encontrada' }); alerta.estado = 'atendida'; alerta.fecha_atendida = new Date(); await alerta.save(); res.json({ data: AlertaDto.fromModel(alerta) }); }
-  catch (error) { next(error); }
+  try {
+    await alertaVencimientoService.marcarAtendida(req.params.id, {
+      usuarioId: req.user.id,
+    });
+    const alerta = await Alerta.findByPk(req.params.id);
+    if (!alerta) return res.status(404).json({ error: 'Alerta no encontrada' });
+    return res.json({ data: AlertaDto.fromModel(alerta) });
+  } catch (error) {
+    if (error instanceof AlertaError) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    return next(error);
+  }
 };
 const notificar = async (req, res, next) => {
   try {

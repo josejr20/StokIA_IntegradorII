@@ -275,20 +275,53 @@ async function sincronizarAlertasRiesgo(productos, {
   for (const [loteId, alerta] of activasPorLote) {
     const actual = lotesActuales.get(loteId);
     if (!actual || actual.lote.estado !== 'ok' || !['alto', 'medio'].includes(actual.lote.nivel)) {
-      await alerta.update({ estado: 'atendida', fecha_atendida: new Date() });
+      await alerta.update({
+        estado: 'atendida',
+        fecha_atendida: new Date(),
+        datos_origen: { ...alerta.datos_origen, atencion: 'automatica' },
+      });
       continue;
     }
 
     const severidad = actual.lote.nivel === 'alto' ? 'alta' : 'media';
     if (severidad === 'alta' && alerta.severidad !== 'alta') {
-      await alerta.update({ estado: 'atendida', fecha_atendida: new Date() });
+      await alerta.update({
+        estado: 'atendida',
+        fecha_atendida: new Date(),
+        datos_origen: { ...alerta.datos_origen, atencion: 'automatica' },
+      });
       activasPorLote.delete(loteId);
+    }
+  }
+
+  const atendidasManual = new Map();
+  const marcadas = await modelo.findAll({
+    where: {
+      tipo: 'riesgo_vencimiento',
+      estado: 'atendida',
+      datos_origen: { atencion: 'manual' },
+      ...(scope ? { producto_id: { [Op.in]: scope } } : {}),
+    },
+  });
+  for (const marcada of marcadas) {
+    if (marcada.datos_origen?.atencion !== 'manual') continue;
+    const actual = lotesActuales.get(Number(marcada.lote_id));
+    const severidadActual = actual && actual.lote.estado === 'ok'
+      ? { alto: 'alta', medio: 'media' }[actual.lote.nivel]
+      : null;
+    if (severidadActual && severidadActual === marcada.severidad) {
+      atendidasManual.set(Number(marcada.lote_id), marcada);
+    } else {
+      await marcada.update({
+        datos_origen: { ...marcada.datos_origen, atencion: 'manual_resuelta' },
+      });
     }
   }
 
   let creadas = 0;
   for (const [loteId, { producto, lote }] of lotesActuales) {
     if (lote.estado !== 'ok' || !['alto', 'medio'].includes(lote.nivel)) continue;
+    if (atendidasManual.has(loteId)) continue;
     const alertaExistente = activasPorLote.get(loteId);
     const severidad = lote.nivel === 'alto' ? 'alta' : 'media';
     const datos_origen = {

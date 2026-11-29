@@ -81,3 +81,39 @@ export function useOperacionesRealtime() {
     }
   }, [queryClient])
 }
+
+const EVENTOS_ALERTAS_VENCIMIENTO = [
+  'alertas:vencimiento_actualizadas',
+  'lote:creado',
+  'lote:actualizado',
+  'lote:eliminado',
+  'movimiento:creado',
+  'inventario:actualizado',
+  'operacion:creada',
+  'operacion:anulada',
+  'operacion:actualizada',
+  'venta:creada',
+  'venta:importada',
+] as const
+
+export function useAlertasVencimientoRealtime() {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    const s = getSocket()
+    let temporizador: number | undefined
+    const refrescar = () => {
+      window.clearTimeout(temporizador)
+      temporizador = window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['alertas-vencimiento'] })
+        void queryClient.invalidateQueries({ queryKey: ['reportes'] })
+      }, 400)
+    }
+    for (const evento of EVENTOS_ALERTAS_VENCIMIENTO) s.on(evento, refrescar)
+    s.on('connect', refrescar)
+    return () => {
+      window.clearTimeout(temporizador)
+      for (const evento of EVENTOS_ALERTAS_VENCIMIENTO) s.off(evento, refrescar)
+      s.off('connect', refrescar)
+    }
+  }, [queryClient])
+}

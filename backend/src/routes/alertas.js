@@ -3,6 +3,7 @@ const { autenticar } = require('../middleware/authJwt');
 const { verificarPermiso, verificarAdministrador } = require('../middleware/permission');
 const { listar, obtener, crear, actualizar, marcarVista, atender, notificar, sincronizarML } = require('../controllers/alertaController');
 const { vistaPrevia: vistaPreviaAnomaliasLocales, registrar: registrarAnomaliasLocales } = require('../controllers/anomaliasLocalController');
+const { listar: listarVencimiento } = require('../controllers/alertaVencimientoController');
 const router = Router();
 router.use(autenticar);
 
@@ -179,6 +180,7 @@ router.use(autenticar);
  */
 router.get('/anomalias-local/vista-previa', verificarPermiso('ver_alertas'), vistaPreviaAnomaliasLocales);
 router.post('/anomalias-local/evaluar', verificarAdministrador, registrarAnomaliasLocales);
+router.get('/vencimiento', verificarPermiso('ver_alertas'), listarVencimiento);
 router.get('/', verificarPermiso('ver_alertas'), listar);
 router.get('/:id', verificarPermiso('ver_alertas'), obtener);
 router.post('/', verificarPermiso('ver_alertas'), crear);

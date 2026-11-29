@@ -15,7 +15,7 @@ require.cache[require.resolve('../src/models')] = { id: 'models', filename: 'mod
 const servicio = require('../src/services/alertaVencimientoService');
 const { sincronizarAlertasRiesgo } = require('../src/services/notificacionAlertaService');
 
-const Op = { in: '$in' };
+const { Op } = require('sequelize');
 const logger = { error() {}, info() {}, warn() {} };
 
 /** Coincidencia mínima de filtros Sequelize usados por el servicio. */

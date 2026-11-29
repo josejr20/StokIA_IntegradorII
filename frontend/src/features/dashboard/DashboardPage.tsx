@@ -3,6 +3,7 @@ import { useKpis, useAlertasPaginadas } from './api'
 import { useAuth } from '@/auth/AuthContext'
 import StockDashboard from './StockDashboard'
 import PrediccionesDashboard from './PrediccionesDashboard'
+import { AlertasVencimientoPanel } from './AlertasVencimientoPanel'
 
 const ETIQUETAS_KPI: Record<string, string> = {
   productos_activos: 'Productos activos',
@@ -188,6 +189,8 @@ export default function DashboardPage() {
           )}
         </section>
       )}
+
+      {puedeVerAlertas && <AlertasVencimientoPanel />}
 
       {puedeVerKpis && (
         <section
