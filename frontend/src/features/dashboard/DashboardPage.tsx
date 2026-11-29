@@ -1,9 +1,12 @@
-import { useState } from 'react'
-import { useKpis, useAlertasPaginadas } from './api'
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+
 import { useAuth } from '@/auth/AuthContext'
-import StockDashboard from './StockDashboard'
-import PrediccionesDashboard from './PrediccionesDashboard'
+import { api } from '@/lib/api'
 import { AlertasVencimientoPanel } from './AlertasVencimientoPanel'
+import { useKpis } from './api'
+import PrediccionesDashboard from './PrediccionesDashboard'
+import StockDashboard from './StockDashboard'
 
 const ETIQUETAS_KPI: Record<string, string> = {
   productos_activos: 'Productos activos',
@@ -16,182 +19,395 @@ const ETIQUETAS_KPI: Record<string, string> = {
   productos_proximos_vencer: 'Próximos a vencer',
 }
 
-export default function DashboardPage() {
-  const { tienePermiso } = useAuth()
+const PRIORIDADES = ['todas', 'critica', 'alta', 'media', 'baja'] as const
+const CATEGORIAS = [
+  'todas',
+  'riesgo_vencimiento',
+  'bajo_stock',
+  'anomalia',
+] as const
 
+type Prioridad = (typeof PRIORIDADES)[number]
+type Categoria = (typeof CATEGORIAS)[number]
+type Filtros = { prioridad: Prioridad; categoria: Categoria }
+
+type Alerta = {
+  id: number | string
+  tipo: string
+  severidad: string
+  mensaje: string
+  estado: string
+  fecha_creacion: string
+  producto_id?: number | null
+}
+
+const FILTROS_INICIALES: Filtros = {
+  prioridad: 'todas',
+  categoria: 'todas',
+}
+
+const ETIQUETAS_CATEGORIA: Record<string, string> = {
+  riesgo_vencimiento: 'Riesgo de vencimiento',
+  bajo_stock: 'Bajo stock',
+  anomalia: 'Anomalía',
+}
+
+const ETIQUETAS_PRIORIDAD: Record<string, string> = {
+  critica: 'Crítica',
+  alta: 'Alta',
+  media: 'Media',
+  baja: 'Baja',
+}
+
+const ORDEN_PRIORIDAD: Record<string, number> = {
+  critica: 0,
+  alta: 1,
+  media: 2,
+  baja: 3,
+}
+
+function esPrioridad(valor: string): valor is Prioridad {
+  return PRIORIDADES.some((prioridad) => prioridad === valor)
+}
+
+function esCategoria(valor: string): valor is Categoria {
+  return CATEGORIAS.some((categoria) => categoria === valor)
+}
+
+function leerFiltrosGuardados(usuarioId: string): Filtros {
+  try {
+    const guardado = window.localStorage.getItem(
+      `stockia:us30:filtros:${usuarioId}`,
+    )
+    if (!guardado) return FILTROS_INICIALES
+
+    const valores = JSON.parse(guardado) as Partial<Filtros>
+    const prioridad = valores.prioridad
+    const categoria = valores.categoria
+    return {
+      prioridad: prioridad && esPrioridad(prioridad)
+        ? prioridad
+        : 'todas',
+      categoria: categoria && esCategoria(categoria)
+        ? categoria
+        : 'todas',
+    }
+  } catch {
+    return FILTROS_INICIALES
+  }
+}
+
+function fechaLegible(fecha: string) {
+  const instante = new Date(fecha)
+  return Number.isNaN(instante.getTime())
+    ? 'Fecha no disponible'
+    : instante.toLocaleString('es-PE')
+}
+
+function clasePrioridad(prioridad: string) {
+  switch (prioridad) {
+    case 'critica':
+      return 'border-red-200 bg-red-50 text-red-700'
+    case 'alta':
+      return 'border-orange-200 bg-orange-50 text-orange-700'
+    case 'media':
+      return 'border-amber-200 bg-amber-50 text-amber-800'
+    default:
+      return 'border-slate-200 bg-slate-50 text-slate-700'
+  }
+}
+
+export default function DashboardPage() {
+  const { usuario, cargando: cargandoUsuario, tienePermiso } = useAuth()
   const puedeVerKpis = tienePermiso('ver_kpis')
   const puedeVerAlertas = tienePermiso('ver_alertas')
+  const usuarioId = usuario ? String(usuario.id) : null
+  const { data: kpis, isLoading: cargandoKpis, isError: errorKpis } =
+    useKpis(puedeVerKpis)
+
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_INICIALES)
+  const [filtrosCargadosPara, setFiltrosCargadosPara] = useState<
+    string | null
+  >(null)
+
+  useEffect(() => {
+    if (!usuarioId) {
+      setFiltros(FILTROS_INICIALES)
+      setFiltrosCargadosPara(null)
+      return
+    }
+
+    setFiltros(leerFiltrosGuardados(usuarioId))
+    setFiltrosCargadosPara(usuarioId)
+  }, [usuarioId])
+
+  useEffect(() => {
+    if (!usuarioId || filtrosCargadosPara !== usuarioId) return
+    try {
+      window.localStorage.setItem(
+        `stockia:us30:filtros:${usuarioId}`,
+        JSON.stringify(filtros),
+      )
+    } catch {
+      // Filtrar sigue funcionando aunque el navegador bloquee el almacenamiento.
+    }
+  }, [filtros, filtrosCargadosPara, usuarioId])
 
   const {
-    data,
-    isLoading,
-    isError,
-  } = useKpis(puedeVerKpis)
-
-  const [filtro, setFiltro] = useState('todas')
-  const [pagina, setPagina] = useState(1)
-
-  const {
-    data: respuestaAlertas,
+    data: alertas,
     isLoading: cargandoAlertas,
-    isFetching: actualizandoAlertas,
     isError: errorAlertas,
-  } = useAlertasPaginadas(pagina, filtro, puedeVerAlertas)
+    refetch: actualizarAlertas,
+    isFetching: actualizandoAlertas,
+  } = useQuery({
+    queryKey: ['alertas', 'dashboard', 'us30', usuarioId],
+    enabled: Boolean(usuarioId && puedeVerAlertas),
+    queryFn: async () => {
+      const respuesta = await api.get<{ data: Alerta[] }>('/alertas')
+      return respuesta.data
+    },
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    refetchOnMount: 'always',
+    retry: false,
+  })
 
-  const alertas = respuestaAlertas?.data ?? []
-  const paginacion = respuestaAlertas?.paginacion
+  const alertasActivas = useMemo(
+    () =>
+      (Array.isArray(alertas) ? alertas : []).filter(
+        (alerta) => alerta.estado === 'nueva' || alerta.estado === 'vista',
+      ),
+    [alertas],
+  )
+
+  const alertasFiltradas = useMemo(
+    () =>
+      alertasActivas
+        .filter(
+          (alerta) =>
+            (filtros.prioridad === 'todas' ||
+              alerta.severidad === filtros.prioridad) &&
+            (filtros.categoria === 'todas' ||
+              alerta.tipo === filtros.categoria),
+        )
+        .sort((primera, segunda) => {
+          const diferenciaPrioridad =
+            (ORDEN_PRIORIDAD[primera.severidad] ?? 99) -
+            (ORDEN_PRIORIDAD[segunda.severidad] ?? 99)
+
+          if (diferenciaPrioridad !== 0) return diferenciaPrioridad
+          const primeraFecha = Date.parse(primera.fecha_creacion) || 0
+          const segundaFecha = Date.parse(segunda.fecha_creacion) || 0
+          return segundaFecha - primeraFecha
+        }),
+    [alertasActivas, filtros],
+  )
+
+  const filtrosAplicados =
+    filtros.prioridad !== 'todas' || filtros.categoria !== 'todas'
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Indicadores operativos del inventario.
         </p>
       </div>
 
-      {puedeVerKpis && isLoading && (
-        <p>Cargando indicadores...</p>
+      {puedeVerKpis && cargandoKpis && (
+        <p className="text-muted-foreground">Cargando indicadores...</p>
       )}
-
-      {puedeVerKpis && isError && (
-        <p className="text-red-600">
-          Error al cargar indicadores.
+      {puedeVerKpis && errorKpis && (
+        <p className="text-destructive">
+          No se pudieron cargar los indicadores.
         </p>
       )}
-
-      {puedeVerKpis && data && (
+      {puedeVerKpis && kpis && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {Object.entries(data).map(([clave, valor]) => (
-            <div
-              key={clave}
-              className="rounded-xl border bg-white p-4"
-            >
+          {Object.entries(kpis).map(([clave, valor]) => (
+            <div key={clave} className="rounded-xl border bg-white p-4">
               <p className="text-sm text-muted-foreground">
                 {ETIQUETAS_KPI[clave] ?? clave.replaceAll('_', ' ')}
               </p>
-
-              <p className="mt-2 text-2xl font-semibold">
-                {valor}
-              </p>
+              <p className="mt-2 text-2xl font-semibold">{valor}</p>
             </div>
           ))}
         </div>
       )}
 
       {puedeVerAlertas && (
-        <section className="rounded-xl border bg-white p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <section
+          className="space-y-5 rounded-xl border bg-white p-5"
+          aria-labelledby="alertas-titulo"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold">
-                Alertas de inventario
+              <h2 id="alertas-titulo" className="text-lg font-semibold">
+                Alertas del inventario
               </h2>
-              <p className="text-sm text-muted-foreground">
-                Alertas pendientes ordenadas por prioridad.
+              <p className="mt-1 text-sm text-muted-foreground">
+                Filtra las alertas activas y revisa primero las de mayor
+                urgencia.
               </p>
             </div>
-
-            <select
-              className="rounded-lg border px-3 py-2"
-              value={filtro}
-              onChange={(e) => {
-                setFiltro(e.target.value)
-                setPagina(1)
-              }}
-              aria-label="Filtrar alertas por prioridad"
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
+              onClick={() => void actualizarAlertas()}
+              disabled={!usuarioId || actualizandoAlertas}
             >
-              <option value="todas">
-                Todas las prioridades
-              </option>
-              <option value="critica">Crítica</option>
-              <option value="alta">Alta</option>
-              <option value="media">Media</option>
-              <option value="baja">Baja</option>
-            </select>
+              {actualizandoAlertas ? 'Actualizando...' : 'Actualizar alertas'}
+            </button>
           </div>
 
-          {cargandoAlertas ? (
-            <p>Cargando alertas...</p>
-          ) : errorAlertas ? (
-            <p className="text-sm text-red-600">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-44 flex-1 space-y-1 sm:flex-none">
+              <label
+                htmlFor="us30-prioridad"
+                className="block text-sm font-medium"
+              >
+                Prioridad
+              </label>
+              <select
+                id="us30-prioridad"
+                className="w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                value={filtros.prioridad}
+                onChange={(evento) => {
+                  const prioridad = evento.target.value
+                  if (esPrioridad(prioridad)) {
+                    setFiltros((actual) => ({ ...actual, prioridad }))
+                  }
+                }}
+                disabled={cargandoUsuario}
+              >
+                <option value="todas">Todas las prioridades</option>
+                <option value="critica">Crítica</option>
+                <option value="alta">Alta</option>
+                <option value="media">Media</option>
+                <option value="baja">Baja</option>
+              </select>
+            </div>
+
+            <div className="min-w-48 flex-1 space-y-1 sm:flex-none">
+              <label
+                htmlFor="us30-categoria"
+                className="block text-sm font-medium"
+              >
+                Categoría
+              </label>
+              <select
+                id="us30-categoria"
+                className="w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                value={filtros.categoria}
+                onChange={(evento) => {
+                  const categoria = evento.target.value
+                  if (esCategoria(categoria)) {
+                    setFiltros((actual) => ({ ...actual, categoria }))
+                  }
+                }}
+                disabled={cargandoUsuario}
+              >
+                <option value="todas">Todas las categorías</option>
+                <option value="riesgo_vencimiento">
+                  Riesgo de vencimiento
+                </option>
+                <option value="bajo_stock">Bajo stock</option>
+                <option value="anomalia">Anomalía</option>
+              </select>
+            </div>
+
+            {filtrosAplicados && (
+              <button
+                type="button"
+                className="rounded-lg border px-3 py-2 text-sm hover:bg-slate-50"
+                onClick={() => setFiltros(FILTROS_INICIALES)}
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            Ordenadas de mayor a menor urgencia. Se consultan nuevas alertas
+            cada 30 segundos.
+            {usuarioId && filtrosCargadosPara === usuarioId
+              ? ' Los filtros se recuerdan para tu usuario en este navegador.'
+              : ''}
+          </p>
+
+          {cargandoUsuario && (
+            <p className="text-sm text-muted-foreground">
+              Verificando usuario...
+            </p>
+          )}
+          {usuarioId && cargandoAlertas && (
+            <p className="text-sm text-muted-foreground">
+              Cargando alertas...
+            </p>
+          )}
+          {usuarioId && errorAlertas && (
+            <p className="text-sm text-destructive">
               No se pudieron cargar las alertas.
             </p>
-          ) : alertas.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No hay alertas activas para este filtro.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {alertas.map((alerta) => (
-                <div
-                  key={alerta.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">
-                      {alerta.datos_origen?.nombre ??
-                        'Producto sin nombre'}
-                    </p>
-
-                    <p className="text-sm text-muted-foreground">
-                      {alerta.mensaje}
-                    </p>
-
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {alerta.tipo}
-                    </p>
-                  </div>
-
-                  <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold">
-                    {alerta.severidad.toUpperCase()}
-                  </span>
-                </div>
-              ))}
-            </div>
           )}
 
-          {paginacion && paginacion.totalPaginas > 0 && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          {usuarioId && !cargandoAlertas && !errorAlertas && (
+            <>
               <p className="text-sm text-muted-foreground">
-                Página {paginacion.pagina} de{' '}
-                {paginacion.totalPaginas}
-                {' · '}
-                {paginacion.total} alertas
+                {alertasFiltradas.length} de {alertasActivas.length} alertas
+                activas
               </p>
 
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="rounded-lg border px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={pagina <= 1 || actualizandoAlertas}
-                  onClick={() =>
-                    setPagina((p) => Math.max(1, p - 1))
-                  }
+              {alertasActivas.length === 0 ? (
+                <div className="rounded-lg border bg-slate-50 p-4 text-sm text-muted-foreground">
+                  No hay alertas activas para mostrar.
+                </div>
+              ) : alertasFiltradas.length === 0 ? (
+                <div
+                  className="rounded-lg border bg-amber-50 p-4 text-sm text-amber-800"
+                  role="status"
                 >
-                  Anterior
-                </button>
-
-                <button
-                  type="button"
-                  className="rounded-lg border px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={
-                    pagina >= paginacion.totalPaginas ||
-                    actualizandoAlertas
-                  }
-                  onClick={() =>
-                    setPagina((p) => p + 1)
-                  }
-                >
-                  Siguiente
-                </button>
-              </div>
-            </div>
+                  No hay resultados para los filtros seleccionados.
+                </div>
+              ) : (
+                <ul className="space-y-3">
+                  {alertasFiltradas.map((alerta) => (
+                    <li
+                      key={String(alerta.id)}
+                      className="rounded-lg border p-4"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${clasePrioridad(alerta.severidad)}`}
+                        >
+                          {ETIQUETAS_PRIORIDAD[alerta.severidad] ??
+                            alerta.severidad}
+                        </span>
+                        <span className="text-sm font-medium">
+                          {ETIQUETAS_CATEGORIA[alerta.tipo] ?? alerta.tipo}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          Estado: {alerta.estado === 'nueva' ? 'Nueva' : 'Vista'}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm">{alerta.mensaje}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {fechaLegible(alerta.fecha_creacion)}
+                        {alerta.producto_id != null
+                          ? ` · Producto #${alerta.producto_id}`
+                          : ''}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </section>
       )}
 
       {puedeVerAlertas && <AlertasVencimientoPanel />}
-
       {puedeVerKpis && (
         <section
           aria-label="Predicciones de demanda"
