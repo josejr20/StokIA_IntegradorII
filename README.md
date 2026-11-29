@@ -108,7 +108,7 @@ Cuando el sistema **registra** una alerta crítica —quiebre de stock (`bajo_st
 - **Reintentos**: si el SMTP falla, el envío queda `fallido` con `proximo_reintento` (espera creciente 5 → 10 → 20 → 40 → 60 min) y un cron (`*/5 * * * *`, hora de Lima) lo reintenta hasta `NOTIFICACIONES_MAX_INTENTOS`. `POST /api/notificaciones/reintentos` (administrador) lo fuerza al instante. Un fallo de correo nunca impide registrar la alerta.
 - Cada alerta se notifica **una sola vez por destinatario** (aunque se recalcule o se ejecuten dos procesos a la vez).
 
-**Antes de usarlo** ejecute una vez `sql/us32_notificaciones_alertas_criticas.sql` en el SQL Editor de Supabase (es idempotente): crea la tabla de destinatarios y amplía `notificaciones_correo`.
+**Antes de usarlo** ejecute una vez `backend/sql/us32_notificaciones_alertas_criticas.sql` en el SQL Editor de Supabase (es idempotente): crea la tabla de destinatarios y amplía `notificaciones_correo`.
 
 | Variable | Descripción | Por defecto |
 |----------|-------------|-------------|
@@ -118,7 +118,7 @@ Cuando el sistema **registra** una alerta crítica —quiebre de stock (`bajo_st
 | `NOTIFICACIONES_REINTENTO_MINUTOS` | Espera base entre reintentos (se duplica en cada intento, tope 60) | `5` |
 | `NOTIFICACIONES_TIMEOUT_ENVIO_MS` | Tiempo máximo de espera al SMTP | `15000` |
 
-Pruebas: `node --test tests/notificacion-critica-us32.test.js` · Resultados QA: `docs/qa/HU-167_QA-01_US-32_notificacion-alertas-criticas.md`.
+Pruebas (desde `backend/`): `node --test tests/notificacion-critica-us32.test.js`.
 
 ## Estructura del proyecto
 

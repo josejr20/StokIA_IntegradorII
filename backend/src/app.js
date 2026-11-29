@@ -85,6 +85,19 @@ const start = async () => {
   } else {
     logger.info('[HU-133] Cron de simulación desactivado');
   }
+
+  const config = require('./config');
+  if (config.NOTIFICACIONES_CRON_ENABLED) {
+    try {
+      const { iniciarNotificacionesCron } = require('./services/notificacionReintentosCron');
+      iniciarNotificacionesCron();
+      logger.info('[US-32] Reintento de notificaciones críticas habilitado');
+    } catch (error) {
+      logger.error(`[US-32] No se pudo iniciar el reintento de notificaciones: ${error.message}`);
+    }
+  } else {
+    logger.info('[US-32] Reintento de notificaciones críticas desactivado');
+  }
 };
 
 module.exports = { app, start };

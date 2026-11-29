@@ -15,6 +15,7 @@
  */
 
 const { diasHastaVencimiento, fechaEnLima } = require('./loteService');
+const { esAlertaCritica } = require('./reglasNotificacionCritica');
 const {
   DIAS_PREDETERMINADO,
   ErrorUmbralVencimiento,
@@ -244,7 +245,10 @@ function mensajeAlerta(fila) {
  * Crea/actualiza las alertas `riesgo_vencimiento` según el umbral vigente y marca como atendidas
  * las que ya no están en riesgo (p. ej. porque el administrador subió o bajó el umbral).
  */
-async function generarAlertasVencimiento({ repo = repositorioPorDefecto(), hoy = new Date() } = {}) {
+async function generarAlertasVencimiento({ repo, hoy = new Date(), notificar } = {}) {
+  const notificarCritica = notificar
+    ?? (repo ? null : require('./notificacionCriticaService').notificarAlertaCritica);
+  repo = repo ?? repositorioPorDefecto();
   const riesgo = await evaluarRiesgoVencimiento({ repo, hoy });
   const abiertas = await repo.alertasAbiertas();
   const porLote = new Map(abiertas.map((alerta) => [Number(alerta.lote_id), alerta]));
@@ -268,12 +272,21 @@ async function generarAlertasVencimiento({ repo = repositorioPorDefecto(), hoy =
     };
     const existente = porLote.get(Number(fila.lote_id));
     if (existente) {
+      const actualizada = { ...existente, ...datos };
       await repo.actualizarAlerta(existente.id, datos);
+      if (
+        notificarCritica &&
+        !esAlertaCritica(existente) &&
+        esAlertaCritica(actualizada)
+      ) {
+        await notificarCritica(actualizada);
+      }
       actualizadas += 1;
     } else {
-      await repo.crearAlerta({
+      const nueva = await repo.crearAlerta({
         tipo: 'riesgo_vencimiento', producto_id: fila.producto_id, lote_id: fila.lote_id, estado: 'nueva', ...datos,
       });
+      if (notificarCritica && nueva) await notificarCritica(nueva);
       creadas += 1;
     }
   }

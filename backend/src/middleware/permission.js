@@ -38,14 +38,14 @@ const verificarPermiso = (permisoRequerido) => {
   };
 };
 
-const verificarAdministrador = async (req, res, next) => {
+const exigirAdministrador = (mensaje = 'Solo un administrador puede gestionar usuarios') => async (req, res, next) => {
   try {
     const usuario = await Usuario.findByPk(req.user.id, {
       include: [{ model: Usuario.sequelize.models.Rol, as: 'rol' }]
     });
 
     if (!usuario || usuario.rol?.nombre?.toLocaleLowerCase() !== 'administrador') {
-      return res.status(403).json({ error: 'Solo un administrador puede gestionar usuarios' });
+      return res.status(403).json({ error: mensaje });
     }
 
     return next();
@@ -55,4 +55,6 @@ const verificarAdministrador = async (req, res, next) => {
   }
 };
 
-module.exports = { verificarPermiso, verificarAdministrador };
+const verificarAdministrador = exigirAdministrador();
+
+module.exports = { verificarPermiso, verificarAdministrador, exigirAdministrador };

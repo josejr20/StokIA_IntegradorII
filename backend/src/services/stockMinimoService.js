@@ -4,6 +4,8 @@ const { Op, fn, col } = require('sequelize');
 const { Producto, Lote, UmbralConfiguracion, Alerta } = require('../models');
 const logger = require('../utils/logger');
 const { notificarAlertasStock } = require('./notificacionAlertaService');
+const { notificarAlertaCritica } = require('./notificacionCriticaService');
+const { esAlertaCritica } = require('./reglasNotificacionCritica');
 const {
   ErrorStockMinimo,
   validarStockMinimo,
@@ -130,7 +132,10 @@ async function restablecerStockMinimo(productoId) {
   return eliminados;
 }
 
-async function evaluarAlertasStockMinimo(productoId = null, { usuarioId } = {}) {
+async function evaluarAlertasStockMinimo(
+  productoId = null,
+  { usuarioId, notificarCritica = notificarAlertaCritica } = {},
+) {
   const resumen = await obtenerResumenStockMinimo(productoId);
   let creadas = 0;
   let actualizadas = 0;
@@ -168,14 +173,21 @@ async function evaluarAlertasStockMinimo(productoId = null, { usuarioId } = {}) 
         configuracion_por_defecto: !producto.configurado
       };
       if (alerta) {
+        const eraCritica = esAlertaCritica(alerta);
         await alerta.update({ mensaje, severidad, datos_origen });
         actualizadas++;
+        if (!eraCritica && esAlertaCritica(alerta)) {
+          await notificarCritica(alerta);
+        }
       } else {
         const nuevaAlerta = await Alerta.create({
           tipo: 'bajo_stock', producto_id: producto.producto_id, mensaje,
           severidad, datos_origen, estado: 'nueva'
         });
         creadas++;
+        if (esAlertaCritica(nuevaAlerta)) {
+          await notificarCritica(nuevaAlerta);
+        }
         if (!alerta) alerta = nuevaAlerta;
       }
 

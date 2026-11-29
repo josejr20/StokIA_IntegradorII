@@ -41,6 +41,7 @@ const options = {
       { name: 'Umbrales', description: 'Configuración de umbrales de alerta' },
       { name: 'OrdenesReabastecimiento', description: 'Órdenes de reabastecimiento' },
       { name: 'Alertas', description: 'Sistema de alertas de inventario' },
+      { name: 'Notificaciones', description: 'Notificaciones críticas e historial de correo' },
       { name: 'Reportes', description: 'Generación de reportes y KPIs' },
       { name: 'Preferencias', description: 'Preferencias de usuario' },
       { name: 'Auditoria', description: 'Registros de auditoría' },
@@ -327,7 +328,14 @@ const options = {
             destinatario: { type: 'string', format: 'email', example: 'admin@stockia.local' },
             estado: { type: 'string', enum: ['pendiente', 'enviado', 'fallido'], example: 'enviado' },
             proveedor: { type: 'string', example: 'smtp' },
-            fecha_envio: { type: 'string', format: 'date-time', nullable: true }
+            fecha_envio: { type: 'string', format: 'date-time', nullable: true },
+            rol: { type: 'string', nullable: true },
+            asunto: { type: 'string', nullable: true },
+            intentos: { type: 'integer', example: 1 },
+            ultimo_error: { type: 'string', nullable: true },
+            proximo_reintento: { type: 'string', format: 'date-time', nullable: true },
+            fecha_creacion: { type: 'string', format: 'date-time' },
+            alerta: { type: 'object', nullable: true }
           }
         },
         ReporteGenerado: {

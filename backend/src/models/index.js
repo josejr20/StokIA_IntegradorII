@@ -30,6 +30,7 @@ Models.Configuracion = require('./Configuracion')(sequelize);
     Models.OrdenReabastecimiento = require('./OrdenReabastecimiento')(sequelize);
     Models.Alerta = require('./Alerta')(sequelize);
     Models.NotificacionCorreo = require('./NotificacionCorreo')(sequelize);
+    Models.NotificacionDestinatarioRol = require('./NotificacionDestinatarioRol')(sequelize);
     Models.ReporteGenerado = require('./ReporteGenerado')(sequelize);
     Models.PreferenciaUsuario = require('./PreferenciaUsuario')(sequelize);
     Models.Auditoria = require('./Auditoria')(sequelize);
@@ -48,6 +49,16 @@ Models.sequelize = sequelize;
 Models.Rol.hasMany(Models.Usuario, {
   foreignKey: 'rol_id',
   as: 'usuarios'
+});
+
+Models.Rol.hasMany(Models.NotificacionDestinatarioRol, {
+  foreignKey: 'rol_id',
+  as: 'notificacionesConfiguradas'
+});
+
+Models.NotificacionDestinatarioRol.belongsTo(Models.Rol, {
+  foreignKey: 'rol_id',
+  as: 'rol'
 });
 
 Models.Usuario.belongsTo(Models.Rol, {

@@ -239,6 +239,7 @@ async function sincronizarAlertasRiesgo(productos, {
   PreferenciaUsuario,
   NotificacionCorreo,
   notificarAlerta,
+  notificarCritica,
   usuarioId,
   logger = loggerPorDefecto,
 } = {}) {
@@ -251,6 +252,8 @@ async function sincronizarAlertasRiesgo(productos, {
     enviarCorreo: require('./correoService').enviarCorreo,
     logger,
   });
+  const notificarCriticaFn = notificarCritica
+    ?? (Alerta ? null : require('./notificacionCriticaService').notificarAlertaCritica);
   const ids = [...new Set((productos ?? []).map((producto) => Number(producto.producto_id)))];
   const scope = alcanceProductoIds;
   const where = {
@@ -355,6 +358,7 @@ async function sincronizarAlertasRiesgo(productos, {
       estado: 'nueva',
     });
     creadas++;
+    if (notificarCriticaFn) await notificarCriticaFn(alerta);
     try {
       await notificar(alerta, usuarioId);
     } catch (error) {
