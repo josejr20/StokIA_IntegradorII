@@ -76,17 +76,8 @@ router.get(
   kpisGenerales
 );
 
-/**
- * RESUMEN DE INICIO
- *
- * Devuelve la información resumida
- * utilizada por el sistema.
- */
-router.get(
-  '/inicio',
-  verificarPermiso('generar_reportes'),
-  resumenInicio
-);
+// El resumen se filtra dentro del servicio según los permisos del usuario.
+router.get('/inicio', resumenInicio);
 
 /**
  * US-33 / HU-169

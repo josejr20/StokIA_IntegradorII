@@ -1,5 +1,6 @@
 ﻿import { useQuery } from '@tanstack/react-query'
 
+import { useAuth } from '@/auth/AuthContext'
 import { api } from '@/lib/api'
 
 export interface Kpis {
@@ -11,17 +12,39 @@ export interface Kpis {
   ordenes_pendientes: number
 }
 
+export type IndicadoresInicio = Partial<Record<
+  'productos_activos' | 'ventas_mes_actual' | 'alertas_activas' | 'alertas_criticas' | 'stock_bajo' | 'ordenes_pendientes',
+  number
+>>
+
+export interface AlertaInicio {
+  id: number
+  tipo: string
+  severidad: string
+  mensaje: string
+  estado: string
+  fecha_creacion: string
+  producto_id?: number | null
+}
+
+export interface PrediccionRelevante {
+  producto_id: number
+  codigo: string
+  nombre: string
+  horizonte_dias: number
+  demanda_estimada: number
+  stock_disponible: number
+  faltante: number
+  tendencia: string | null
+}
+
+// HU-188: el backend solo envía lo que el rol del usuario puede ver.
 export interface ResumenInicio {
-  alertas_recientes: Array<{
-    id: number
-    tipo: string
-    severidad: string
-    mensaje: string
-    estado: string
-    fecha_creacion: string
-    datos_origen?: { nombre?: string }
-  }>
-  kpis: Kpis
+  generado_en: string
+  alertas_recientes: AlertaInicio[]
+  predicciones_relevantes: PrediccionRelevante[]
+  kpis: IndicadoresInicio
+  hay_novedades: boolean
 }
 
 export function useKpis(habilitado = true) {
@@ -36,10 +59,14 @@ export function useKpis(habilitado = true) {
   })
 }
 
-export function useResumenInicio(habilitado = true) {
+// HU-188 TC-06: keep the cache isolated per user and refresh when returning to Inicio.
+export function useResumenInicio() {
+  const { usuario } = useAuth()
   return useQuery({
-    queryKey: ['reportes', 'inicio'],
-    enabled: habilitado,
+    queryKey: ['reportes', 'inicio', usuario?.id ?? null],
+    enabled: Boolean(usuario),
+    staleTime: 0,
+    refetchOnMount: 'always',
     refetchInterval: 30000,
     queryFn: async () => {
       const respuesta = await api.get<{ data: ResumenInicio }>('/reportes/inicio')
@@ -97,6 +124,34 @@ export function useAlertasPaginadas(
       return api.get<RespuestaAlertasPaginadas>(
         `/alertas?pagina=${pagina}&estado=nueva,vista${severidad}`,
       )
+    },
+  })
+}
+
+export interface AlertaBajoStock {
+  id: number
+  mensaje: string
+  severidad: string
+  estado: string
+  fecha_creacion: string
+  datos_origen?: {
+    codigo?: string
+    nombre?: string
+    stock_disponible?: number
+    stock_minimo?: number
+    faltante?: number
+  } | null
+}
+
+// HU-157: alertas de bajo stock pendientes para mostrarlas en el dashboard.
+export function useAlertasBajoStock(habilitado: boolean) {
+  return useQuery({
+    queryKey: ['alertas', 'bajo-stock'],
+    enabled: habilitado,
+    refetchInterval: 30000,
+    queryFn: async () => {
+      const respuesta = await api.get<{ data: AlertaBajoStock[] }>('/alertas?tipo=bajo_stock')
+      return respuesta.data.filter((a) => a.estado === 'nueva' || a.estado === 'vista')
     },
   })
 }
