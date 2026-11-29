@@ -7,6 +7,7 @@ export interface Kpis {
   ventas_mes_actual: number
   alertas_activas: number
   alertas_criticas: number
+  stock_bajo: number
   ordenes_pendientes: number
 }
 
