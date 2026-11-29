@@ -1,4 +1,4 @@
-﻿import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '@/auth/AuthContext'
 import { api } from '@/lib/api'
@@ -38,7 +38,6 @@ export interface PrediccionRelevante {
   tendencia: string | null
 }
 
-// HU-188: el backend solo envía lo que el rol del usuario puede ver.
 export interface ResumenInicio {
   generado_en: string
   alertas_recientes: AlertaInicio[]
@@ -59,7 +58,6 @@ export function useKpis(habilitado = true) {
   })
 }
 
-// HU-188 TC-06: keep the cache isolated per user and refresh when returning to Inicio.
 export function useResumenInicio() {
   const { usuario } = useAuth()
   return useQuery({
@@ -118,9 +116,7 @@ export function useAlertasPaginadas(
     enabled: habilitado,
     refetchInterval: 30000,
     queryFn: () => {
-      const severidad =
-        filtro === 'todas' ? '' : `&severidad=${filtro}`
-
+      const severidad = filtro === 'todas' ? '' : `&severidad=${filtro}`
       return api.get<RespuestaAlertasPaginadas>(
         `/alertas?pagina=${pagina}&estado=nueva,vista${severidad}`,
       )
@@ -143,7 +139,6 @@ export interface AlertaBajoStock {
   } | null
 }
 
-// HU-157: alertas de bajo stock pendientes para mostrarlas en el dashboard.
 export function useAlertasBajoStock(habilitado: boolean) {
   return useQuery({
     queryKey: ['alertas', 'bajo-stock'],
@@ -153,5 +148,73 @@ export function useAlertasBajoStock(habilitado: boolean) {
       const respuesta = await api.get<{ data: AlertaBajoStock[] }>('/alertas?tipo=bajo_stock')
       return respuesta.data.filter((a) => a.estado === 'nueva' || a.estado === 'vista')
     },
+  })
+}
+
+export const CLAVE_PREFERENCIA_DASHBOARD = 'dashboard_kpis'
+
+export interface ValorPreferenciaDashboard {
+  indicadores: (keyof Kpis)[]
+}
+
+export interface PreferenciaDashboard {
+  id: number
+  usuario_id: number
+  clave: string
+  valor: ValorPreferenciaDashboard
+  fecha_actualizacion: string
+}
+
+interface RespuestaPreferencias {
+  data: PreferenciaDashboard[]
+}
+
+interface RespuestaPreferencia {
+  message?: string
+  data: PreferenciaDashboard
+}
+
+interface RespuestaOperacion {
+  message: string
+}
+
+export async function obtenerPreferenciasDashboard() {
+  const respuesta = await api.get<RespuestaPreferencias>('/preferencias')
+  return respuesta.data.find((preferencia) => preferencia.clave === CLAVE_PREFERENCIA_DASHBOARD)
+}
+
+export function usePreferenciasDashboard(usuarioId?: number) {
+  return useQuery({
+    queryKey: ['preferencias-dashboard', usuarioId],
+    enabled: Boolean(usuarioId),
+    queryFn: obtenerPreferenciasDashboard,
+  })
+}
+
+export async function guardarPreferenciasDashboard(indicadores: (keyof Kpis)[]) {
+  const respuesta = await api.post<RespuestaPreferencia>('/preferencias', {
+    clave: CLAVE_PREFERENCIA_DASHBOARD,
+    valor: { indicadores },
+  })
+  return respuesta.data
+}
+
+export function useGuardarPreferenciasDashboard() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: guardarPreferenciasDashboard,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['preferencias-dashboard'] }),
+  })
+}
+
+export async function restablecerPreferenciasDashboard() {
+  return api.del<RespuestaOperacion>(`/preferencias/${CLAVE_PREFERENCIA_DASHBOARD}`)
+}
+
+export function useRestablecerPreferenciasDashboard() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: restablecerPreferenciasDashboard,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['preferencias-dashboard'] }),
   })
 }
