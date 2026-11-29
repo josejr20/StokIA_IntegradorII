@@ -365,8 +365,10 @@ const options = {
           properties: {
             id: { type: 'integer', example: 1 },
             usuario_id: { type: 'integer', nullable: true },
-            accion: { type: 'string', example: 'crear' },
-            entidad: { type: 'string', example: 'Producto' },
+            usuario_nombre: { type: 'string', nullable: true },
+            usuario_email: { type: 'string', format: 'email', nullable: true },
+            accion: { type: 'string', example: 'crear_productos' },
+            entidad: { type: 'string', example: 'productos' },
             entidad_id: { type: 'integer', nullable: true, example: 1 },
             detalle: { type: 'object', additionalProperties: true, nullable: true },
             fecha: { type: 'string', format: 'date-time' }

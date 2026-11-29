@@ -33,7 +33,9 @@ const reniecRoutes = require('./reniec.routes');
 const rucRoutes = require('./ruc.routes');
 const riesgoVencimientoRoutes = require('./riesgoVencimiento');
 const mlRoutes = require('./ml');
+const { registrarAuditoria } = require('../middleware/auditoria');
 
+Router.use(registrarAuditoria);
 Router.use('/auth', authRoutes);
 Router.use('/usuarios', usuarioRoutes);
 Router.use('/roles', rolRoutes);

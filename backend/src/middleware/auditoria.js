@@ -1,66 +1,67 @@
+'use strict';
+
 const { Auditoria } = require('../models');
-const config = require('../config');
 const logger = require('../utils/logger');
 
-const registrarAuditoria = async (req, res, next) => {
-  try {
-    if (req.user && req.user.id) {
-      const { Usuario } = require('../models');
-      const usuario = await Usuario.findByPk(req.user.id);
-      if (usuario) {
-        req._auditoriaUsuario = usuario;
-      }
-    }
-    next();
-  } catch (error) {
-    logger.warn('Error al preparar auditoria:', error.message);
-    next();
-  }
+const REDACTADO = '[REDACTADO]';
+const CAMPO_SENSIBLE = /password|clave|token|secret|authorization|cookie/i;
+const ACCIONES_POR_METODO = {
+  POST: 'crear',
+  PUT: 'editar',
+  PATCH: 'editar',
+  DELETE: 'eliminar',
 };
 
-const crearAuditoria = async (usuarioId, accion, entidad, entidadId, detalle) => {
+function redactar(valor, campo = '') {
+  if (CAMPO_SENSIBLE.test(campo)) return REDACTADO;
+  if (Array.isArray(valor)) return valor.map((elemento) => redactar(elemento));
+  if (valor && typeof valor === 'object') {
+    return Object.fromEntries(
+      Object.entries(valor).map(([clave, contenido]) => [clave, redactar(contenido, clave)]),
+    );
+  }
+  return valor;
+}
+
+async function crearAuditoria(usuarioId, accion, entidad, entidadId, detalle) {
   try {
     await Auditoria.create({
       usuario_id: usuarioId ?? null,
       accion,
       entidad,
-      entidad_id: entidadId || null,
-      detalle: detalle || null
+      entidad_id: entidadId ?? null,
+      detalle: detalle ?? null,
     });
   } catch (error) {
     logger.error(`Error al crear auditoría: ${error.message}`);
   }
-};
+}
 
-const generarAccionesAuditoria = () => {
-  return async (req, res, next) => {
-    const originalJson = res.json.bind(res);
-    res.json = (body) => {
-      if (req.method === 'POST' && req.path.includes('/api/') && req.user) {
-        const resource = req.path.split('/api/')[1]?.split('/')[0];
-        const accionMap = {
-          usuarios: 'crear_usuario',
-          roles: 'crear_rol',
-          permisos: 'crear_permiso',
-          categorias: 'crear_categoria',
-          productos: 'crear_producto',
-          lotes: 'crear_lote',
-          movimientos: 'crear_movimiento',
-          ventas: 'crear_venta',
-          alertas: 'crear_alerta',
-          reportes: 'generar_reporte',
-          umbrales: 'crear_umbral',
-          ordenes: 'crear_orden',
-          preferencias: 'crear_preferencia'
-        };
-        const accion = accionMap[resource] || `${req.method}_${resource}`;
-        const entidadId = body && body.id ? body.id : (req.params.id ? parseInt(req.params.id) : null);
-        crearAuditoria(req.user.id, accion, resource, entidadId, { body: req.body });
-      }
-      return originalJson(body);
-    };
-    next();
+function registrarAuditoria(req, res, next) {
+  const originalJson = res.json.bind(res);
+  res.json = (body) => {
+    const verbo = ACCIONES_POR_METODO[req.method];
+    const usuarioId = req.user?.id;
+    if (verbo && usuarioId && res.statusCode >= 200 && res.statusCode < 300) {
+      const segmentos = req.originalUrl.split('?')[0].split('/').filter(Boolean);
+      const indiceApi = segmentos.indexOf('api');
+      const entidad = segmentos[indiceApi + 1] || segmentos[0] || 'desconocida';
+      const idRespuesta = body?.data?.id ?? body?.id;
+      const idRuta = req.params?.id;
+      const entidadIdTexto = idRespuesta ?? idRuta;
+      const entidadId = entidadIdTexto !== undefined && /^\d+$/.test(String(entidadIdTexto))
+        ? Number(entidadIdTexto)
+        : null;
+      const detalle = {
+        metodo: req.method,
+        ruta: req.path,
+        cuerpo: redactar(req.body ?? {}),
+      };
+      void crearAuditoria(usuarioId, `${verbo}_${entidad}`, entidad, entidadId, detalle);
+    }
+    return originalJson(body);
   };
-};
+  return next();
+}
 
-module.exports = { registrarAuditoria, crearAuditoria, generarAccionesAuditoria };
+module.exports = { crearAuditoria, registrarAuditoria };

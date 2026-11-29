@@ -91,6 +91,10 @@ Documentación completa en Swagger UI: `http://localhost:3000/api-docs`
 
 `GET /api/reportes/kpis/generales` calcula la rotación de inventario y una estimación de mermas evitadas. Acepta `periodo=30d|90d|180d|365d|mes_actual|mes_anterior`; para un rango propio, use `periodo=personalizado&desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (máximo 366 días). Si falta historial suficiente, la respuesta lo indica en `suficiente` y detalla los motivos en `razones`, en vez de presentar resultados como si fueran cero.
 
+## Auditoría (US-36)
+
+Antes de habilitar el historial, ejecute `backend/sql/auditoria_us36.sql` en la base de datos. `GET /api/auditoria` ofrece paginación y filtros por usuario, entidad, acción y fechas; `GET /api/auditoria/filtros` devuelve opciones para los selectores y `GET /api/auditoria/:id` consulta un registro. Requiere el permiso `ver_auditoria`. Las operaciones exitosas se registran con credenciales redactadas, y la API, Sequelize y PostgreSQL bloquean la modificación o eliminación del historial.
+
 ## Autenticación y permisos
 
 - JWT en cookie HttpOnly (`access_token`) + refresh token rotativo (`refresh_token`)

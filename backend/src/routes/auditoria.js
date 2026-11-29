@@ -1,9 +1,15 @@
 const { Router } = require('express');
 const { autenticar } = require('../middleware/authJwt');
 const { verificarPermiso } = require('../middleware/permission');
-const { listar, obtener } = require('../controllers/auditoriaController');
+const {
+  listar,
+  obtener,
+  filtros,
+  metodoNoPermitido,
+} = require('../controllers/auditoriaController');
 const router = Router();
 router.use(autenticar);
+router.use(verificarPermiso('ver_auditoria'));
 
 /**
  * @openapi
@@ -14,32 +20,60 @@ router.use(autenticar);
  *     security:
  *       - BearerAuth: []
  *     parameters:
+ *       - name: usuario_id
+ *         in: query
+ *         schema: { type: integer }
+ *         description: Filtrar por ID de usuario (también se acepta usuario)
  *       - name: entidad
  *         in: query
- *         schema:
- *           type: string
- *         description: Filtrar por entidad
+ *         schema: { type: string }
+ *       - name: accion
+ *         in: query
+ *         schema: { type: string }
  *       - name: fecha_desde
  *         in: query
- *         schema:
- *           type: string
- *           format: date
- *         description: Filtrar desde fecha
+ *         schema: { type: string, format: date }
  *       - name: fecha_hasta
  *         in: query
- *         schema:
- *           type: string
- *           format: date
- *         description: Filtrar hasta fecha
+ *         schema: { type: string, format: date }
+ *       - name: orden
+ *         in: query
+ *         schema: { type: string, enum: [asc, desc], default: desc }
+ *       - name: page
+ *         in: query
+ *         schema: { type: integer, minimum: 1, default: 1 }
+ *       - name: limit
+ *         in: query
+ *         schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
  *     responses:
  *       '200':
- *         description: Lista de registros de auditoría
+ *         description: Registros de auditoría paginados
  *         content:
  *           application/json:
  *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/Auditoria'
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Auditoria'
+ *                 meta:
+ *                   type: object
+ *                   properties:
+ *                     page: { type: integer }
+ *                     limit: { type: integer }
+ *                     total: { type: integer }
+ *                     totalPages: { type: integer }
+ *                     orden: { type: string, enum: [asc, desc] }
+ * /api/auditoria/filtros:
+ *   get:
+ *     summary: Obtener opciones de filtro de auditoría
+ *     tags: [Auditoria]
+ *     security:
+ *       - BearerAuth: []
+ *     responses:
+ *       '200':
+ *         description: Usuarios y entidades disponibles
  * /api/auditoria/{id}:
  *   get:
  *     summary: Obtener registro de auditoría por ID
@@ -62,6 +96,8 @@ router.use(autenticar);
  *       '404':
  *         $ref: '#/components/responses/NotFoundError'
  */
-router.get('/', verificarPermiso('ver_auditoria'), listar);
-router.get('/:id', verificarPermiso('ver_auditoria'), obtener);
+router.get('/filtros', filtros);
+router.get('/', listar);
+router.get('/:id', obtener);
+router.use(metodoNoPermitido);
 module.exports = router;
