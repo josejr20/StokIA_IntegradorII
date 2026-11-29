@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { useQueryClient } from '@tanstack/react-query'
 
-const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api').replace(/\/api\/?$/, '')
+const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3100/api').replace(/\/api\/?$/, '')
 
 let socket: Socket | null = null
 

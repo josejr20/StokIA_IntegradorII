@@ -10,7 +10,7 @@
  *  - Crear:            201 con { data: {...} }
  *  - Errores:          { error: " mensaje " } o { error, details }
  */
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api'
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3100/api'
 
 export function resolverImagenProducto(imagen: string | null | undefined) {
   if (!imagen) return null
