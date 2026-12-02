@@ -218,7 +218,7 @@ function NuevaOperacionForm({ onExito }: { onExito: () => void }) {
   return (
     <div className="space-y-6">
       {/* Tipo de operación */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {TIPOS.map((t) => (
           <button
             key={t.value}
@@ -241,7 +241,7 @@ function NuevaOperacionForm({ onExito }: { onExito: () => void }) {
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label>
             Cliente {tipo !== 'ajuste' && <span className="text-destructive">*</span>}
@@ -369,7 +369,7 @@ function NuevaOperacionForm({ onExito }: { onExito: () => void }) {
 
       {/* Motivo y vinculación */}
       {(tipo === 'devolucion' || tipo === 'ajuste') && (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>
               Motivo <span className="text-destructive">*</span>
@@ -645,7 +645,7 @@ function HistorialOperaciones() {
   return (
     <div className="space-y-4">
       {/* Filtros */}
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Input
           placeholder="Buscar por número..."
           value={filtros.buscar}

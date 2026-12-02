@@ -82,7 +82,7 @@ export function ImportarVentasModal({
 
           {resultado && (
             <>
-              <div className="grid grid-cols-3 gap-3 text-center text-sm">
+              <div className="grid grid-cols-1 gap-3 text-center text-sm sm:grid-cols-3">
                 <div className="rounded-lg border p-3"><strong className="block text-lg">{resultado.total}</strong>Total</div>
                 <div className="rounded-lg border p-3"><strong className="block text-lg">{resultado.procesadas}</strong>Procesadas</div>
                 <div className="rounded-lg border p-3"><strong className="block text-lg">{resultado.rechazadas}</strong>Rechazadas</div>

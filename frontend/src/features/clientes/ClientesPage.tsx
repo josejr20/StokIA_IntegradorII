@@ -441,7 +441,7 @@ export default function ClientesPage() {
           </DialogHeader>
           {edicion && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Button
                   type="button"
                   variant={esNatural ? 'default' : 'outline'}
@@ -514,7 +514,7 @@ export default function ClientesPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label>
                         Apellido paterno <span className="text-destructive">*</span>
@@ -644,7 +644,7 @@ export default function ClientesPage() {
           </SheetHeader>
           {detalle && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                 <div>
                   <p className="text-xs uppercase text-muted-foreground">
                     {esEmpresa(detalle) ? 'RUC' : 'Documento'}

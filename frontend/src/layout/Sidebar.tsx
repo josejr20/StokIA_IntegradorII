@@ -30,11 +30,23 @@ export const NAV: { to: string; label: string; icon: typeof Home; fin?: boolean;
   { to: '/auditoria', label: 'Auditoría', icon: ScrollText, permiso: 'ver_auditoria' },
 ]
 
-export function Sidebar() {
+interface SidebarProps {
+  mobileOpen: boolean
+  onNavigate: () => void
+}
+
+export function Sidebar({ mobileOpen, onNavigate }: SidebarProps) {
   const { usuario, tienePermiso } = useAuth()
 
   return (
-    <aside className="flex h-screen w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground">
+    <aside
+      className={cn(
+        'fixed inset-y-0 left-0 z-50 flex h-dvh w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 md:static md:z-auto md:translate-x-0',
+        mobileOpen
+          ? 'visible translate-x-0'
+          : 'invisible -translate-x-full md:visible',
+      )}
+    >
       <div className="flex items-center gap-2 px-5 py-5">
         <img src="/logo_vlag.png" alt="Logo VLAG" className="size-7 object-contain" />
         <span className="text-base font-semibold">StockIA</span>
@@ -50,6 +62,7 @@ export function Sidebar() {
             key={to}
             to={to}
             end={fin}
+            onClick={onNavigate}
             className={({ isActive }) =>
               cn(
                 'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',

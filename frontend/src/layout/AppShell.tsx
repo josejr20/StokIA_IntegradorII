@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 
 import { Sidebar } from './Sidebar'
@@ -28,14 +29,33 @@ const TITULOS: Record<string, string> = {
 export function AppShell() {
   useInventarioRealtime()
   const { pathname } = useLocation()
+  const [menuMovilAbierto, setMenuMovilAbierto] = useState(false)
   const titulo = TITULOS[pathname] ?? 'StockIA'
 
+  useEffect(() => {
+    setMenuMovilAbierto(false)
+  }, [pathname])
+
   return (
-    <div className="flex h-screen overflow-hidden">
-      <Sidebar />
+    <div className="flex h-dvh overflow-hidden">
+      <Sidebar
+        mobileOpen={menuMovilAbierto}
+        onNavigate={() => setMenuMovilAbierto(false)}
+      />
+      {menuMovilAbierto && (
+        <button
+          type="button"
+          aria-label="Cerrar menú"
+          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          onClick={() => setMenuMovilAbierto(false)}
+        />
+      )}
       <div className="flex flex-1 flex-col overflow-hidden">
-        <Topbar titulo={titulo} />
-        <main className="flex-1 overflow-y-auto bg-muted/30 p-6">
+        <Topbar
+          titulo={titulo}
+          onMenuClick={() => setMenuMovilAbierto(true)}
+        />
+        <main className="min-h-0 flex-1 overflow-y-auto bg-muted/30 p-4 sm:p-6">
           <Outlet />
         </main>
       </div>
