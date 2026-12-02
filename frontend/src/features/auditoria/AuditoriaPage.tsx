@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/skeleton'
 import {
   useAuditoria,
   useOpcionesFiltroAuditoria,
@@ -193,9 +194,7 @@ export default function AuditoriaPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {consulta.isLoading && (
-                <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Cargando…</TableCell></TableRow>
-              )}
+              {consulta.isLoading && <TableSkeletonRows columns={6} />}
               {!consulta.isLoading && !consulta.isError && registros.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-8 text-center text-muted-foreground" data-testid="auditoria-vacia">

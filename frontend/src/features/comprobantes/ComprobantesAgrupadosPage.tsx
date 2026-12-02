@@ -3,6 +3,7 @@ import { ReceiptText } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { TableSkeletonRows } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { ComprobanteModal } from '@/features/operaciones/components/ComprobanteModal'
 import type { Comprobante } from '@/types'
@@ -85,7 +86,7 @@ export default function ComprobantesAgrupadosPage() {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {isLoading && <tr><td className="p-4 text-muted-foreground" colSpan={5}>Cargando...</td></tr>}
+            {isLoading && <TableSkeletonRows columns={5} cellClassName="p-4" />}
             {comprobantes?.map((c) => (
               <tr key={c.id}>
                 <td className="p-4">

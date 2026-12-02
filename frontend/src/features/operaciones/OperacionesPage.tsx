@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { TableSkeletonRows } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/api'
 import { useOperacionesRealtime } from '@/lib/socket'
 import { useProductos } from '@/features/productos/api'
@@ -691,9 +692,7 @@ function HistorialOperaciones() {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {isLoading && (
-              <tr><td className="p-4 text-muted-foreground" colSpan={8}>Cargando operaciones...</td></tr>
-            )}
+            {isLoading && <TableSkeletonRows columns={8} rowClassName="divide-y" cellClassName="p-4" />}
             {!isLoading && operaciones?.map((operacion) => (
               <tr key={operacion.id}>
                 <td className="p-4 font-mono font-medium">{operacion.numero}</td>

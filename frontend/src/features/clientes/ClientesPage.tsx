@@ -19,6 +19,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { TableSkeletonRows } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/api'
 import {
   useActualizarCliente,
@@ -367,9 +368,7 @@ export default function ClientesPage() {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {isLoading && (
-              <tr><td className="p-4 text-muted-foreground" colSpan={5}>Cargando clientes...</td></tr>
-            )}
+            {isLoading && <TableSkeletonRows columns={5} rowClassName="divide-y" cellClassName="p-4" />}
             {!isLoading && clientes?.map((cliente) => (
               <tr key={cliente.id}>
                 <td className="p-4">

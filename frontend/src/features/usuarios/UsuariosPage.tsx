@@ -24,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TableSkeletonRows } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/auth/AuthContext";
 
@@ -322,16 +323,7 @@ export default function UsuariosPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {cargandoUsuarios && (
-              <TableRow>
-                <TableCell
-                  colSpan={8}
-                  className="h-20 text-center text-muted-foreground"
-                >
-                  Cargando usuarios…
-                </TableCell>
-              </TableRow>
-            )}
+            {cargandoUsuarios && <TableSkeletonRows columns={8} />}
             {errorUsuarios && (
               <TableRow>
                 <TableCell

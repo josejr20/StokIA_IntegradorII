@@ -21,6 +21,7 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table";
+import { TableSkeletonRows } from "@/components/ui/skeleton";
 import {
   Select,
   SelectTrigger,
@@ -252,16 +253,7 @@ export default function InventarioPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && (
-                <TableRow>
-                  <TableCell
-                    colSpan={8}
-                    className="text-center text-muted-foreground"
-                  >
-                    Cargando…
-                  </TableCell>
-                </TableRow>
-              )}
+              {isLoading && <TableSkeletonRows columns={8} />}
               {!isLoading && grupos.length === 0 && (
                 <TableRow>
                   <TableCell

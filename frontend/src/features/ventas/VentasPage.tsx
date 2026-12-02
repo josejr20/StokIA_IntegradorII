@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/auth/AuthContext'
+import { TableSkeletonRows } from '@/components/ui/skeleton'
 
 import { useVentas, useVentasResumen } from './api'
 import { ImportarVentasModal } from './ImportarVentasModal'
@@ -74,7 +75,23 @@ export default function VentasPage() {
         )}
       </div>
 
-      {isLoading && <p className="text-muted-foreground">Cargando ventas...</p>}
+      {isLoading && (
+        <div className="overflow-x-auto rounded-xl border bg-white">
+          <table className="w-full text-sm">
+            <thead className="border-b text-left text-muted-foreground">
+              <tr>
+                <th className="p-4">Fecha</th>
+                <th className="p-4">Producto</th>
+                <th className="p-4">Cantidad</th>
+                <th className="p-4">Origen</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              <TableSkeletonRows columns={4} cellClassName="p-4" />
+            </tbody>
+          </table>
+        </div>
+      )}
       {isError && <p className="text-destructive">No se pudieron cargar las ventas.</p>}
       {!isLoading && !isError && (
         <div className="overflow-x-auto rounded-xl border bg-white">
