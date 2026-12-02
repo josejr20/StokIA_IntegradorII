@@ -40,7 +40,7 @@ export function Sidebar() {
         <span className="text-base font-semibold">StockIA</span>
       </div>
 
-      <nav className="flex-1 space-y-0.5 px-3">
+      <nav aria-label="Menú principal" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3">
         {NAV.filter(({ to, permiso }) =>
           to === '/dashboard'
             ? tienePermiso('ver_kpis') || tienePermiso('ver_alertas')
