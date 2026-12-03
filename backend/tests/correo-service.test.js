@@ -3,7 +3,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const config = require('../src/config');
-const nodemailer = require('nodemailer');
 
 const servicePath = require.resolve('../src/services/correoService');
 
@@ -12,73 +11,74 @@ function cargarServicioNuevo() {
   return require(servicePath);
 }
 
-test('enviarCorreo usa exclusivamente SMTP con los valores configurados', async () => {
+test('enviarCorreo usa la API de Brevo con los valores configurados', async () => {
   const originales = {
-    host: config.SMTP_HOST,
-    port: config.SMTP_PORT,
-    user: config.SMTP_USER,
-    password: config.SMTP_PASSWORD,
+    apiKey: config.BREVO_API_KEY,
     from: config.EMAIL_FROM,
-    createTransport: nodemailer.createTransport,
+    fetch: global.fetch,
   };
-  let opcionesTransportador;
-  let mensajeEnviado;
+  let solicitud;
 
   try {
-    config.SMTP_HOST = 'smtp.example.com';
-    config.SMTP_PORT = 465;
-    config.SMTP_USER = 'smtp-user@example.com';
-    config.SMTP_PASSWORD = 'smtp-password';
+    config.BREVO_API_KEY = 'brevo-test-key';
     config.EMAIL_FROM = 'stockia@example.com';
-    nodemailer.createTransport = (opciones) => {
-      opcionesTransportador = opciones;
-      return { sendMail: async (mensaje) => { mensajeEnviado = mensaje; } };
+    global.fetch = async (url, opciones) => {
+      solicitud = { url, opciones };
+      return { ok: true };
     };
 
     const { enviarCorreo } = cargarServicioNuevo();
     assert.equal(await enviarCorreo('destino@example.com', 'Asunto', '<p>Contenido</p>'), true);
-    assert.deepEqual(opcionesTransportador, {
-      host: 'smtp.example.com',
-      port: 465,
-      secure: true,
-      auth: { user: 'smtp-user@example.com', pass: 'smtp-password' },
-    });
-    assert.deepEqual(mensajeEnviado, {
-      from: 'stockia@example.com',
-      to: 'destino@example.com',
+    assert.equal(solicitud.url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(solicitud.opciones.method, 'POST');
+    assert.equal(solicitud.opciones.headers['api-key'], 'brevo-test-key');
+    assert.deepEqual(JSON.parse(solicitud.opciones.body), {
+      sender: { email: 'stockia@example.com', name: 'StockIA' },
+      to: [{ email: 'destino@example.com' }],
       subject: 'Asunto',
-      html: '<p>Contenido</p>',
+      htmlContent: '<p>Contenido</p>',
     });
   } finally {
-    config.SMTP_HOST = originales.host;
-    config.SMTP_PORT = originales.port;
-    config.SMTP_USER = originales.user;
-    config.SMTP_PASSWORD = originales.password;
+    config.BREVO_API_KEY = originales.apiKey;
     config.EMAIL_FROM = originales.from;
-    nodemailer.createTransport = originales.createTransport;
+    global.fetch = originales.fetch;
     delete require.cache[servicePath];
   }
 });
 
-test('enviarCorreo falla explícitamente si falta configuración SMTP', async () => {
-  const originales = {
-    host: config.SMTP_HOST,
-    user: config.SMTP_USER,
-    password: config.SMTP_PASSWORD,
-  };
+test('enviarCorreo falla explícitamente si falta BREVO_API_KEY', async () => {
+  const originalApiKey = config.BREVO_API_KEY;
 
   try {
-    config.SMTP_HOST = '';
-    config.SMTP_USER = '';
-    config.SMTP_PASSWORD = '';
+    config.BREVO_API_KEY = '';
     const { enviarCorreo } = cargarServicioNuevo();
     await assert.rejects(enviarCorreo('destino@example.com', 'Asunto', '<p>Contenido</p>'), {
-      message: 'La configuración SMTP está incompleta',
+      message: 'La configuración de correo está incompleta (falta BREVO_API_KEY)',
     });
   } finally {
-    config.SMTP_HOST = originales.host;
-    config.SMTP_USER = originales.user;
-    config.SMTP_PASSWORD = originales.password;
+    config.BREVO_API_KEY = originalApiKey;
+    delete require.cache[servicePath];
+  }
+});
+
+test('enviarCorreo reporta errores de la API de Brevo', async () => {
+  const originalApiKey = config.BREVO_API_KEY;
+  const originalFetch = global.fetch;
+
+  try {
+    config.BREVO_API_KEY = 'brevo-test-key';
+    global.fetch = async () => ({
+      ok: false,
+      status: 401,
+      text: async () => 'Unauthorized',
+    });
+    const { enviarCorreo } = cargarServicioNuevo();
+    await assert.rejects(enviarCorreo('destino@example.com', 'Asunto', '<p>Contenido</p>'), {
+      message: 'Brevo respondió 401: Unauthorized',
+    });
+  } finally {
+    config.BREVO_API_KEY = originalApiKey;
+    global.fetch = originalFetch;
     delete require.cache[servicePath];
   }
 });

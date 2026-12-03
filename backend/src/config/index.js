@@ -19,6 +19,7 @@ module.exports = {
   SMTP_PORT: parseInt(process.env.SMTP_PORT, 10) || 587,
   SMTP_USER: process.env.SMTP_USER || '',
   SMTP_PASSWORD: process.env.SMTP_PASSWORD || '',
+  BREVO_API_KEY: process.env.BREVO_API_KEY || '',
   EMAIL_FROM: process.env.EMAIL_FROM || process.env.SMTP_USER || 'no-reply@stockia.local',
   NOTIFICACIONES_CRON_ENABLED: process.env.NOTIFICACIONES_CRON_ENABLED !== 'false',
   NOTIFICACIONES_CRON_EXPRESION: process.env.NOTIFICACIONES_CRON_EXPRESION || '*/5 * * * *',

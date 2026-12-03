@@ -1,28 +1,31 @@
 const config = require('../config');
 const logger = require('../utils/logger');
-const nodemailer = require('nodemailer');
-
-let transporter;
-
-const getTransporter = () => {
-  if (!config.SMTP_HOST || !config.SMTP_USER || !config.SMTP_PASSWORD) {
-    throw new Error('La configuración SMTP está incompleta');
-  }
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: config.SMTP_HOST,
-      port: config.SMTP_PORT,
-      secure: config.SMTP_PORT === 465,
-      auth: { user: config.SMTP_USER, pass: config.SMTP_PASSWORD },
-    });
-  }
-  return transporter;
-};
 
 const enviarCorreo = async (destinatario, asunto, contenidoHtml) => {
+  if (!config.BREVO_API_KEY) {
+    throw new Error('La configuración de correo está incompleta (falta BREVO_API_KEY)');
+  }
+
   try {
-    const smtp = getTransporter();
-    await smtp.sendMail({ from: config.EMAIL_FROM, to: destinatario, subject: asunto, html: contenidoHtml });
+    const respuesta = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': config.BREVO_API_KEY,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { email: config.EMAIL_FROM, name: 'StockIA' },
+        to: [{ email: destinatario }],
+        subject: asunto,
+        htmlContent: contenidoHtml,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!respuesta.ok) {
+      const detalle = await respuesta.text();
+      throw new Error(`Brevo respondió ${respuesta.status}: ${detalle.slice(0, 200)}`);
+    }
     return true;
   } catch (error) {
     logger.error(`Error enviando correo: ${error.message}`);
