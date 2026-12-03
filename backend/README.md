@@ -23,7 +23,8 @@ Copiar `.env.example` a `.env` y ajustar:
 | `JWT_SECRET` | Secreto para firmar tokens | `clave-secreta-larga` |
 | `JWT_EXPIRES_IN` | Expiración access token | `15m` |
 | `JWT_REFRESH_EXPIRES_IN` | Expiración refresh token | `7d` |
-| `BREVO_API_KEY` | Clave API de Brevo para el envío de correos | No publicar |
+| `BREVO_API_KEY` | Clave API REST de Brevo (no la clave SMTP) | No publicar |
+| `BREVO_SENDER_EMAIL` | Remitente verificado en Brevo (alternativo a `EMAIL_FROM`) | `correo@dominio.com` |
 | `EMAIL_FROM` | Remitente verificado en Brevo | `correo@dominio.com` |
 | `FRONTEND_URL` | URL del frontend para CORS | `http://localhost:5173` |
 
@@ -92,7 +93,7 @@ Documentación completa en Swagger UI: `http://localhost:3000/api-docs`
 
 ## Alertas por correo
 
-El envío usa la API de Brevo, configurada con `BREVO_API_KEY` y `EMAIL_FROM`; no requiere variables SMTP ni guarda credenciales de correo en la base de datos. Cada usuario con acceso a Configuración puede activar su destinatario y elegir alertas de stock bajo y riesgo de vencimiento. La preferencia se guarda en `preferencias_usuario` bajo la clave `email_alertas_inventario`.
+El envío usa la API REST de Brevo, configurada con una clave API (no una clave SMTP) y un remitente verificado mediante `EMAIL_FROM` o `BREVO_SENDER_EMAIL`; no requiere variables SMTP ni guarda credenciales de correo en la base de datos. Las alertas críticas por rol se envían únicamente a usuarios activos con rol Administrador. Cada usuario con acceso a Configuración puede activar su destinatario y elegir alertas de stock bajo y riesgo de vencimiento. La preferencia se guarda en `preferencias_usuario` bajo la clave `email_alertas_inventario`.
 
 La evaluación de stock mínimo envía un único correo de resumen al usuario autenticado que inició la acción, con todos los productos bajo el umbral en una tabla; nunca se consultan preferencias de otros usuarios. Puede incluir alertas activas existentes si el usuario aún no recibió el resumen correspondiente. Los envíos y fallos se registran en `notificaciones_correo` para evitar reenvíos. Las alertas de vencimiento se sincronizan al consultar `/api/riesgo-vencimiento` y, si se generan, se notifican solo al usuario autenticado.
 

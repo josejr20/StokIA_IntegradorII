@@ -2,11 +2,17 @@ const config = require('../config');
 const logger = require('../utils/logger');
 
 const enviarCorreo = async (destinatario, asunto, contenidoHtml) => {
-  if (!config.BREVO_API_KEY) {
-    throw new Error('La configuración de correo está incompleta (falta BREVO_API_KEY)');
-  }
-
   try {
+    if (!config.BREVO_API_KEY) {
+      throw new Error('La configuración de correo está incompleta (falta BREVO_API_KEY)');
+    }
+    if (/^xsmtpsib-/i.test(config.BREVO_API_KEY)) {
+      throw new Error('BREVO_API_KEY contiene una clave SMTP; usa una clave API REST de Brevo');
+    }
+    if (!config.EMAIL_FROM || config.EMAIL_FROM === 'no-reply@stockia.local') {
+      throw new Error('La configuración de correo está incompleta (falta EMAIL_FROM)');
+    }
+
     const respuesta = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {

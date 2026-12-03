@@ -19,13 +19,13 @@ const soloAdministrador = exigirAdministrador(
  * @openapi
  * /api/notificaciones/configuracion:
  *   get:
- *     summary: Roles que reciben por correo las alertas críticas (solo administrador)
+ *     summary: Estado de envío de alertas críticas para el rol Administrador
  *     tags: [Notificaciones]
  *     security:
  *       - BearerAuth: []
  *     responses:
  *       '200':
- *         description: Roles del sistema y, por tipo de alerta, si reciben el correo
+ *         description: Configuración por tipo de alerta para usuarios activos con rol Administrador
  *         content:
  *           application/json:
  *             schema:
@@ -42,12 +42,12 @@ const soloAdministrador = exigirAdministrador(
  *                   items:
  *                     type: object
  *                     properties:
- *                       rol_id: { type: integer, example: 3 }
- *                       rol: { type: string, example: Encargado de Almacén }
+ *                       rol_id: { type: integer, example: 1 }
+ *                       rol: { type: string, example: Administrador }
  *                       riesgo_vencimiento: { type: boolean }
  *                       bajo_stock: { type: boolean }
  *   put:
- *     summary: Configurar los roles destinatarios de las alertas críticas (solo administrador)
+ *     summary: Configurar las alertas críticas enviadas a administradores
  *     tags: [Notificaciones]
  *     security:
  *       - BearerAuth: []
@@ -65,7 +65,7 @@ const soloAdministrador = exigirAdministrador(
  *                   type: object
  *                   required: [rol_id]
  *                   properties:
- *                     rol_id: { type: integer, example: 3 }
+ *                     rol_id: { type: integer, example: 1 }
  *                     riesgo_vencimiento: { type: boolean, example: true }
  *                     bajo_stock: { type: boolean, example: false }
  *     responses:

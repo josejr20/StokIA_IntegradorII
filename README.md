@@ -23,11 +23,9 @@ Copiar `.env.example` a `.env` y ajustar:
 | `JWT_SECRET` | Secreto para firmar tokens | `clave-secreta-larga` |
 | `JWT_EXPIRES_IN` | Expiración access token | `15m` |
 | `JWT_REFRESH_EXPIRES_IN` | Expiración refresh token | `7d` |
-| `SMTP_HOST` | Servidor SMTP | `smtp.gmail.com` |
-| `SMTP_PORT` | Puerto SMTP | `587` |
-| `SMTP_USER` | Usuario SMTP | `correo@dominio.com` |
-| `SMTP_PASSWORD` | Contraseña SMTP o contraseña de aplicación | No publicar |
-| `EMAIL_FROM` | Remitente de notificaciones | `correo@dominio.com` |
+| `BREVO_API_KEY` | Clave API REST de Brevo (no la clave SMTP) | No publicar |
+| `BREVO_SENDER_EMAIL` | Remitente verificado en Brevo (alternativo a `EMAIL_FROM`) | `correo@dominio.com` |
+| `EMAIL_FROM` | Remitente verificado en Brevo | `correo@dominio.com` |
 | `FRONTEND_URL` | URL del frontend para CORS | `http://localhost:5173` |
 
 ## Instalación

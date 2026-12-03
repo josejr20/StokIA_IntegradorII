@@ -148,7 +148,7 @@ function crearNotificador({
         alerta_id: alerta.id,
         destinatario: email,
         estado: 'pendiente',
-        proveedor: 'smtp',
+        proveedor: 'brevo',
       });
     } else {
       await registro.update({ estado: 'pendiente' });
@@ -156,12 +156,12 @@ function crearNotificador({
 
     try {
       await enviarCorreo(email, correo.asunto, correo.html);
-      await registro.update({ estado: 'enviado', fecha_envio: new Date(), proveedor: 'smtp' });
+      await registro.update({ estado: 'enviado', fecha_envio: new Date(), proveedor: 'brevo' });
       return { destinatarios: 1, enviados: 1, fallidos: 0, motivo: null };
     } catch (error) {
       await registro.update({ estado: 'fallido', fecha_envio: null });
       logger.error(`No se pudo enviar alerta ${alerta.id} a ${email}: ${error.message}`);
-      return { destinatarios: 1, enviados: 0, fallidos: 1, motivo: 'fallo_smtp' };
+      return { destinatarios: 1, enviados: 0, fallidos: 1, motivo: 'fallo_brevo' };
     }
   };
 }
@@ -203,7 +203,7 @@ function crearNotificadorStock({
           alerta_id: alerta.id,
           destinatario: email,
           estado: 'pendiente',
-          proveedor: 'smtp',
+          proveedor: 'brevo',
         });
       } else {
         await registro.update({ estado: 'pendiente' });
@@ -223,11 +223,11 @@ function crearNotificadorStock({
         registro.update({ estado: 'fallido', fecha_envio: null })
       )));
       logger.error(`No se pudo enviar resumen de stock bajo a ${email}: ${error.message}`);
-      return { destinatarios: 1, enviados: 0, fallidos: 1, motivo: 'fallo_smtp' };
+      return { destinatarios: 1, enviados: 0, fallidos: 1, motivo: 'fallo_brevo' };
     }
 
     await Promise.all(registrosPendientes.map(({ registro }) => (
-      registro.update({ estado: 'enviado', fecha_envio: new Date(), proveedor: 'smtp' })
+      registro.update({ estado: 'enviado', fecha_envio: new Date(), proveedor: 'brevo' })
     )));
     return { destinatarios: 1, enviados: 1, fallidos: 0, motivo: null };
   };

@@ -2,7 +2,7 @@
 
 /**
  * US-32 (HU-166 / TC-02, TC-07) — Tarea programada que reintenta los correos de alertas críticas
- * que fallaron (por ejemplo, porque el SMTP no estaba disponible).
+ * que fallaron (por ejemplo, porque Brevo no estaba disponible).
  *
  * Cada pasada procesa solo los envíos cuyo `proximo_reintento` ya venció; la espera entre
  * intentos crece (5, 10, 20, 40 y 60 min) y se detiene al llegar a NOTIFICACIONES_MAX_INTENTOS.

@@ -23,6 +23,9 @@ function crearRepoMemoria({ roles = [], usuarios = [], configuracion = [], alert
       return {
         hayConfiguracion: filas.length > 0,
         roles: filas.filter((fila) => fila.activo).map((fila) => nombreRol(fila.rol_id)).filter(Boolean),
+        administradorConfigurado: filas.some(
+          (fila) => String(nombreRol(fila.rol_id) ?? '').trim().toLowerCase() === 'administrador',
+        ),
       };
     },
     async usuariosActivosPorRol(nombres) {

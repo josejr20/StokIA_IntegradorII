@@ -29,7 +29,7 @@ class NotificacionCorreoDto {
       alerta_id: data.alerta_id || null,
       destinatario: data.destinatario,
       estado: data.estado || 'pendiente',
-      proveedor: data.proveedor || 'smtp',
+      proveedor: data.proveedor || 'brevo',
       fecha_envio: data.fecha_envio || null
     };
   }

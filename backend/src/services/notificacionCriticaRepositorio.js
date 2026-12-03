@@ -39,6 +39,9 @@ async function rolesConfigurados(tipo) {
   return {
     hayConfiguracion: filas.length > 0,
     roles: filas.filter((fila) => fila.activo && fila.rol).map((fila) => fila.rol.nombre),
+    administradorConfigurado: filas.some(
+      (fila) => String(fila.rol?.nombre ?? '').trim().toLowerCase() === 'administrador',
+    ),
   };
 }
 

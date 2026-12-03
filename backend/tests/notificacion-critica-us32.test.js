@@ -3,7 +3,7 @@
 /**
  * HU-167 · QA-01 — Casos de prueba de la US-32 (TC-01 a TC-07):
  * notificar alertas críticas por correo electrónico.
- * Sin base de datos ni SMTP: repositorio en memoria + envío simulado.
+ * Sin base de datos ni proveedor de correo: repositorio en memoria + envío simulado.
  */
 
 const test = require('node:test');
@@ -20,12 +20,10 @@ const silencio = { info() {}, warn() {}, error() {} };
 const T0 = new Date('2026-11-26T12:00:00Z');
 const minutos = (n) => n * 60_000;
 
-/** Config inicial que deja el SQL: almacén e inventario reciben ambos tipos. */
+/** Config inicial: Administrador recibe ambos tipos de alerta. */
 const CONFIG_INICIAL = [
-  { rol_id: 2, tipo_alerta: 'riesgo_vencimiento', activo: true },
-  { rol_id: 2, tipo_alerta: 'bajo_stock', activo: true },
-  { rol_id: 3, tipo_alerta: 'riesgo_vencimiento', activo: true },
-  { rol_id: 3, tipo_alerta: 'bajo_stock', activo: true },
+  { rol_id: 1, tipo_alerta: 'riesgo_vencimiento', activo: true },
+  { rol_id: 1, tipo_alerta: 'bajo_stock', activo: true },
 ];
 
 function alertaStock(extra = {}) {
@@ -58,7 +56,7 @@ function alertaVencimiento(extra = {}) {
   };
 }
 
-/** Dependencias de prueba: reloj controlable y SMTP simulado (cada llamada se guarda en `envios`). */
+/** Dependencias de prueba: reloj controlable y correo simulado (cada llamada se guarda en `envios`). */
 function crearDeps(repo, { falla = false, maxIntentos = 5, ahora = () => T0 } = {}) {
   const ctx = { envios: [], falla };
   ctx.deps = {
@@ -69,7 +67,7 @@ function crearDeps(repo, { falla = false, maxIntentos = 5, ahora = () => T0 } = 
     timeoutEnvioMs: 200,
     ahora: () => ahora(),
     enviarCorreo: async (destinatario, asunto, html) => {
-      if (ctx.falla) throw new Error(typeof ctx.falla === 'string' ? ctx.falla : 'SMTP no disponible');
+      if (ctx.falla) throw new Error(typeof ctx.falla === 'string' ? ctx.falla : 'Proveedor de correo no disponible');
       ctx.envios.push({ destinatario, asunto, html });
       return true;
     },
@@ -79,18 +77,18 @@ function crearDeps(repo, { falla = false, maxIntentos = 5, ahora = () => T0 } = 
 
 // ===================================================================== TC-01 / TC-03
 
-test('TC-01 y TC-03: una alerta crítica envía un correo a cada encargado configurado', async () => {
+test('TC-01 y TC-03: una alerta crítica solo envía correo a usuarios con rol Administrador', async () => {
   const repo = escenarioBase({ configuracion: CONFIG_INICIAL });
   const ctx = crearDeps(repo);
 
   const resultado = await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
 
-  assert.deepEqual(resultado, { destinatarios: 3, enviados: 3, fallidos: 0, omitidos: 0, motivo: null });
+  assert.deepEqual(resultado, { destinatarios: 1, enviados: 1, fallidos: 0, omitidos: 0, motivo: null });
   assert.deepEqual(
     ctx.envios.map((e) => e.destinatario).sort(),
-    ['almacen2@empresa.com', 'almacen@empresa.com', 'inventario@empresa.com'],
+    ['admin@empresa.com'],
   );
-  assert.ok(repo.estado.registros.every((r) => r.estado === 'enviado'));
+  assert.ok(repo.estado.registros.every((r) => r.estado === 'enviado' && r.rol === 'Administrador'));
 });
 
 test('TC-03: aplica a vencimiento (crítica y alta) y a quiebre de stock (alta)', async () => {
@@ -101,7 +99,7 @@ test('TC-03: aplica a vencimiento (crítica y alta) y a quiebre de stock (alta)'
   ]) {
     const ctx = crearDeps(escenarioBase({ configuracion: CONFIG_INICIAL }));
     const r = await servicio.notificarAlertaCritica(alerta, ctx.deps);
-    assert.equal(r.enviados, 3, `${alerta.tipo}/${alerta.severidad}`);
+    assert.equal(r.enviados, 1, `${alerta.tipo}/${alerta.severidad}`);
   }
 });
 
@@ -129,25 +127,28 @@ test('TC-01: es idempotente — la misma alerta no se notifica dos veces al mism
   const segunda = await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
 
   assert.equal(segunda.motivo, 'ya_notificada');
-  assert.equal(segunda.omitidos, 3);
-  assert.equal(ctx.envios.length, 3);
-  assert.equal(repo.estado.registros.length, 3);
+  assert.equal(segunda.omitidos, 1);
+  assert.equal(ctx.envios.length, 1);
+  assert.equal(repo.estado.registros.length, 1);
 });
 
 test('TC-01: no envía a usuarios inactivos ni a correos inválidos, y no duplica correos repetidos', async () => {
   const repo = escenarioBase({ configuracion: CONFIG_INICIAL });
-  repo.estado.usuarios.push({ id: 99, email: 'ALMACEN@empresa.com', rol_id: 3 }); // mismo correo en otra mayúscula
+  repo.estado.usuarios.push({ id: 99, email: 'ADMIN@EMPRESA.COM', rol_id: 1 });
   const ctx = crearDeps(repo);
   await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
   const destinos = ctx.envios.map((e) => e.destinatario);
 
-  assert.ok(!destinos.includes('baja@empresa.com'));
-  assert.ok(!destinos.includes('sin-correo-valido'));
-  assert.equal(destinos.filter((d) => d === 'almacen@empresa.com').length, 1);
+  assert.deepEqual(destinos, ['admin@empresa.com']);
 });
 
 test('TC-01: sin destinatarios configurados no envía nada ni falla', async () => {
-  const repo = escenarioBase({ configuracion: CONFIG_INICIAL.map((f) => ({ ...f, activo: false })) });
+  const repo = escenarioBase({
+    configuracion: [
+      { rol_id: 1, tipo_alerta: 'bajo_stock', activo: false },
+      { rol_id: 2, tipo_alerta: 'bajo_stock', activo: true },
+    ],
+  });
   const ctx = crearDeps(repo);
   const r = await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
   assert.equal(r.motivo, 'sin_destinatarios');
@@ -193,57 +194,53 @@ test('TC-04: el contenido dinámico se escapa (no se inyecta HTML en el correo)'
 
 // ===================================================================== TC-05
 
-test('TC-05: sin configuración guardada, solo el rol por defecto (Encargado de Almacén) recibe', async () => {
+test('TC-05: sin configuración guardada, solo el rol Administrador recibe', async () => {
   const ctx = crearDeps(escenarioBase());
   await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
-  assert.deepEqual(ctx.envios.map((e) => e.destinatario).sort(), ['almacen2@empresa.com', 'almacen@empresa.com']);
+  assert.deepEqual(ctx.envios.map((e) => e.destinatario), ['admin@empresa.com']);
 });
 
-test('TC-05: el administrador puede elegir qué roles reciben cada tipo y el cambio se aplica', async () => {
+test('TC-05: la configuración solo permite activar notificaciones para el rol Administrador', async () => {
   const repo = escenarioBase({ configuracion: CONFIG_INICIAL });
 
-  // Jefe de Ventas recibe solo bajo_stock; Inventario deja de recibir vencimiento.
   const guardada = await servicio.guardarConfiguracion([
-    { rol_id: 4, bajo_stock: true },
-    { rol_id: 2, riesgo_vencimiento: false },
+    { rol_id: 1, bajo_stock: true, riesgo_vencimiento: false },
   ], { repo });
   const fila = (id) => guardada.data.find((r) => r.rol_id === id);
-  assert.equal(fila(4).bajo_stock, true);
-  assert.equal(fila(4).riesgo_vencimiento, false);
-  assert.equal(fila(2).riesgo_vencimiento, false);
-  assert.equal(fila(2).bajo_stock, true);
+  assert.equal(fila(1).bajo_stock, true);
+  assert.equal(fila(1).riesgo_vencimiento, false);
 
   const stock = crearDeps(repo);
   await servicio.notificarAlertaCritica(alertaStock({ id: 1 }), stock.deps);
-  assert.ok(stock.envios.some((e) => e.destinatario === 'ventas@empresa.com'));
+  assert.deepEqual(stock.envios.map((e) => e.destinatario), ['admin@empresa.com']);
 
   const venc = crearDeps(repo);
   await servicio.notificarAlertaCritica(alertaVencimiento({ id: 2 }), venc.deps);
-  const destinos = venc.envios.map((e) => e.destinatario);
-  assert.ok(!destinos.includes('inventario@empresa.com'));
-  assert.ok(!destinos.includes('ventas@empresa.com'));
-  assert.ok(destinos.includes('almacen@empresa.com'));
+  assert.equal(venc.envios.length, 0);
+
+  await assert.rejects(
+    () => servicio.guardarConfiguracion([{ rol_id: 3, bajo_stock: true }], { repo }),
+    (error) => error instanceof servicio.ErrorNotificacion && error.status === 400,
+  );
 });
 
 test('TC-05: desactivar todos los roles de un tipo deja de enviar (no vuelve al valor por defecto)', async () => {
   const repo = escenarioBase();
-  await servicio.guardarConfiguracion([{ rol_id: 3, bajo_stock: false }], { repo });
+  await servicio.guardarConfiguracion([{ rol_id: 1, bajo_stock: false }], { repo });
   const ctx = crearDeps(repo);
   const r = await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
   assert.equal(r.motivo, 'sin_destinatarios');
-  // El otro tipo conserva su valor por defecto.
+  // El otro tipo conserva el valor predeterminado para Administrador.
   const venc = crearDeps(repo);
-  assert.equal((await servicio.notificarAlertaCritica(alertaVencimiento(), venc.deps)).enviados, 2);
+  assert.equal((await servicio.notificarAlertaCritica(alertaVencimiento(), venc.deps)).enviados, 1);
 });
 
-test('TC-05: la consulta de configuración lista todos los roles con su estado por tipo', async () => {
+test('TC-05: la consulta de configuración solo expone el rol Administrador', async () => {
   const conf = await servicio.obtenerConfiguracion({ repo: escenarioBase() });
   assert.deepEqual(conf.tipos, ['riesgo_vencimiento', 'bajo_stock']);
-  assert.equal(conf.data.length, 4);
-  const almacen = conf.data.find((r) => r.rol === 'Encargado de Almacén');
-  assert.deepEqual([almacen.riesgo_vencimiento, almacen.bajo_stock], [true, true]);
-  const ventas = conf.data.find((r) => r.rol === 'Jefe de Ventas');
-  assert.deepEqual([ventas.riesgo_vencimiento, ventas.bajo_stock], [false, false]);
+  assert.equal(conf.data.length, 1);
+  assert.equal(conf.data[0].rol, 'Administrador');
+  assert.deepEqual([conf.data[0].riesgo_vencimiento, conf.data[0].bajo_stock], [true, true]);
 });
 
 test('TC-05: rechaza configuraciones inválidas y no cambia nada', async () => {
@@ -253,8 +250,8 @@ test('TC-05: rechaza configuraciones inválidas y no cambia nada', async () => {
     [undefined, 400], [null, 400], [[], 400], ['texto', 400],
     [[{ rol_id: 999, bajo_stock: true }], 404],
     [[{ rol_id: 'x', bajo_stock: true }], 404],
-    [[{ rol_id: 3, bajo_stock: 'si' }], 400],
-    [[{ rol_id: 3, riesgo_vencimiento: 1 }], 400],
+    [[{ rol_id: 3, bajo_stock: true }], 400],
+    [[{ rol_id: 1, riesgo_vencimiento: 1 }], 400],
   ];
   for (const [entrada, status] of invalidos) {
     await assert.rejects(
@@ -273,7 +270,7 @@ test('TC-06: cada envío queda en el historial con destinatario, rol, asunto, es
   await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
 
   const { data, total } = await servicio.obtenerHistorial({}, { repo });
-  assert.equal(total, 3);
+  assert.equal(total, 1);
   for (const registro of data) {
     assert.equal(registro.alerta_id, 100);
     assert.equal(registro.estado, 'enviado');
@@ -283,7 +280,7 @@ test('TC-06: cada envío queda en el historial con destinatario, rol, asunto, es
     assert.match(registro.asunto, /P-004/);
     assert.ok(registro.fecha_envio instanceof Date);
   }
-  assert.deepEqual(new Set(data.map((r) => r.rol)), new Set(['Encargado de Inventario', 'Encargado de Almacén']));
+  assert.deepEqual(new Set(data.map((r) => r.rol)), new Set(['Administrador']));
 });
 
 test('TC-06: el historial se filtra por estado, alerta y destinatario, y se pagina', async () => {
@@ -293,14 +290,14 @@ test('TC-06: el historial se filtra por estado, alerta y destinatario, y se pagi
   const mal = crearDeps(repo, { falla: true });
   await servicio.notificarAlertaCritica(alertaVencimiento({ id: 2 }), mal.deps);
 
-  assert.equal((await servicio.obtenerHistorial({ estado: 'fallido' }, { repo })).total, 3);
-  assert.equal((await servicio.obtenerHistorial({ estado: 'enviado' }, { repo })).total, 3);
-  assert.equal((await servicio.obtenerHistorial({ alerta_id: '2' }, { repo })).total, 3);
-  assert.equal((await servicio.obtenerHistorial({ destinatario: ' ALMACEN@empresa.com ' }, { repo })).total, 2);
+  assert.equal((await servicio.obtenerHistorial({ estado: 'fallido' }, { repo })).total, 1);
+  assert.equal((await servicio.obtenerHistorial({ estado: 'enviado' }, { repo })).total, 1);
+  assert.equal((await servicio.obtenerHistorial({ alerta_id: '2' }, { repo })).total, 1);
+  assert.equal((await servicio.obtenerHistorial({ destinatario: ' ADMIN@EMPRESA.COM ' }, { repo })).total, 2);
 
-  const pagina = await servicio.obtenerHistorial({ pagina: 2, limite: 4 }, { repo });
-  assert.equal(pagina.total, 6);
-  assert.equal(pagina.data.length, 2);
+  const pagina = await servicio.obtenerHistorial({ pagina: 2, limite: 1 }, { repo });
+  assert.equal(pagina.total, 2);
+  assert.equal(pagina.data.length, 1);
   assert.equal(pagina.pagina, 2);
   // Más recientes primero.
   const todos = await servicio.obtenerHistorial({ limite: 100 }, { repo });
@@ -321,27 +318,27 @@ test('TC-06: filtros inválidos se rechazan con 400', async () => {
 
 test('TC-02: si el correo falla, registra el error, programa el reintento y NO lanza ni bloquea', async () => {
   const repo = escenarioBase({ configuracion: CONFIG_INICIAL });
-  const ctx = crearDeps(repo, { falla: 'connect ECONNREFUSED smtp.gmail.com:465' });
+  const ctx = crearDeps(repo, { falla: 'Brevo respondió 401: Key not found' });
 
   const resultado = await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
 
-  assert.deepEqual(resultado, { destinatarios: 3, enviados: 0, fallidos: 3, omitidos: 0, motivo: null });
+  assert.deepEqual(resultado, { destinatarios: 1, enviados: 0, fallidos: 1, omitidos: 0, motivo: null });
   for (const registro of repo.estado.registros) {
     assert.equal(registro.estado, 'fallido');
     assert.equal(registro.intentos, 1);
-    assert.match(registro.ultimo_error, /ECONNREFUSED/);
+    assert.match(registro.ultimo_error, /Key not found/);
     assert.equal(registro.fecha_envio, null);
     assert.equal(registro.proximo_reintento.getTime(), T0.getTime() + minutos(5)); // reintento "más tarde"
   }
 });
 
-test('TC-02: un SMTP colgado se corta por tiempo de espera y se trata como fallo', async () => {
+test('TC-02: un proveedor de correo colgado se corta por tiempo de espera y se trata como fallo', async () => {
   const repo = escenarioBase({ configuracion: CONFIG_INICIAL });
   const ctx = crearDeps(repo);
   ctx.deps.timeoutEnvioMs = 30;
   ctx.deps.enviarCorreo = () => new Promise(() => {}); // nunca responde
   const r = await servicio.notificarAlertaCritica(alertaStock(), ctx.deps);
-  assert.equal(r.fallidos, 3);
+  assert.equal(r.fallidos, 1);
   assert.match(repo.estado.registros[0].ultimo_error, /no respondió/);
 });
 
@@ -382,8 +379,8 @@ test('TC-07: el reintento no se hace antes de tiempo y, al vencer, reenvía y ma
   ctx.falla = false;
   reloj = new Date(T0.getTime() + minutos(6));
   resumen = await servicio.procesarReintentos(ctx.deps);
-  assert.deepEqual(resumen, { revisados: 3, enviados: 3, fallidos: 0, cancelados: 0, omitidos: 0 });
-  assert.equal(ctx.envios.length, 3);
+  assert.deepEqual(resumen, { revisados: 1, enviados: 1, fallidos: 0, cancelados: 0, omitidos: 0 });
+  assert.equal(ctx.envios.length, 1);
   for (const registro of repo.estado.registros) {
     assert.equal(registro.estado, 'enviado');
     assert.equal(registro.intentos, 2);
@@ -396,8 +393,8 @@ test('TC-07: el reintento no se hace antes de tiempo y, al vencer, reenvía y ma
 });
 
 test('TC-07: si sigue fallando, el reintento espera más cada vez y se detiene al agotar los intentos', async () => {
-  const repo = escenarioBase({ configuracion: [{ rol_id: 3, tipo_alerta: 'bajo_stock', activo: true }] });
-  repo.estado.usuarios = repo.estado.usuarios.filter((u) => u.id === 12); // un solo destinatario
+  const repo = escenarioBase({ configuracion: [{ rol_id: 1, tipo_alerta: 'bajo_stock', activo: true }] });
+  repo.estado.usuarios = repo.estado.usuarios.filter((u) => u.id === 10); // un solo destinatario
   let reloj = T0;
   const ctx = crearDeps(repo, { falla: true, maxIntentos: 3, ahora: () => reloj });
   repo.estado.alertas.push(alertaStock());
@@ -423,8 +420,8 @@ test('TC-07: si sigue fallando, el reintento espera más cada vez y se detiene a
 });
 
 test('TC-07: se cancela el reintento si la alerta ya fue atendida o dejó de ser crítica', async () => {
-  const repo = escenarioBase({ configuracion: [{ rol_id: 3, tipo_alerta: 'bajo_stock', activo: true }] });
-  repo.estado.usuarios = repo.estado.usuarios.filter((u) => u.id === 12);
+  const repo = escenarioBase({ configuracion: [{ rol_id: 1, tipo_alerta: 'bajo_stock', activo: true }] });
+  repo.estado.usuarios = repo.estado.usuarios.filter((u) => u.id === 10);
   let reloj = T0;
   const ctx = crearDeps(repo, { falla: true, ahora: () => reloj });
   repo.estado.alertas.push(alertaStock());
@@ -450,23 +447,24 @@ test('TC-07: dos ejecuciones simultáneas (cron + botón) no envían el mismo co
   ctx.falla = false;
   reloj = new Date(T0.getTime() + minutos(6));
   const [a, b] = await Promise.all([servicio.procesarReintentos(ctx.deps), servicio.procesarReintentos(ctx.deps)]);
-  assert.equal(a.enviados + b.enviados, 3);
-  assert.equal(ctx.envios.length, 3);
+  assert.equal(a.enviados + b.enviados, 1);
+  assert.equal(ctx.envios.length, 1);
 });
 
-test('TC-07: un envío "en curso" que quedó colgado (proceso caído) lo retoma el worker pasada la reserva', async () => {
+test('TC-07: el worker cancela reintentos históricos de destinatarios que no son Administrador', async () => {
   const repo = escenarioBase({ configuracion: [{ rol_id: 3, tipo_alerta: 'bajo_stock', activo: true }] });
-  repo.estado.usuarios = repo.estado.usuarios.filter((u) => u.id === 12);
   repo.estado.alertas.push(alertaStock());
-  // Registro "pendiente" creado justo antes de caerse el proceso (sin llegar a enviar).
   await repo.crearRegistro({
     alerta_id: 100, destinatario: 'almacen@empresa.com', rol: 'Encargado de Almacén', estado: 'pendiente',
     intentos: 0, proximo_reintento: new Date(T0.getTime() + servicio.MINUTOS_RESERVA * 60_000),
   });
   const ctx = crearDeps(repo, { ahora: () => new Date(T0.getTime() + minutos(servicio.MINUTOS_RESERVA + 1)) });
   const resumen = await servicio.procesarReintentos(ctx.deps);
-  assert.equal(resumen.enviados, 1);
-  assert.equal(repo.estado.registros[0].estado, 'enviado');
+  assert.equal(resumen.cancelados, 1);
+  assert.equal(ctx.envios.length, 0);
+  assert.equal(repo.estado.registros[0].estado, 'fallido');
+  assert.equal(repo.estado.registros[0].proximo_reintento, null);
+  assert.match(repo.estado.registros[0].ultimo_error, /rol Administrador/);
 });
 
 test('TC-07: el worker programado no lanza aunque falle el reintento', async () => {

@@ -130,7 +130,7 @@ const notificar = async (req, res, next) => {
         alerta_id: alerta.id, destinatario: correo,
         estado: 'enviado',
         fecha_envio: new Date(),
-        proveedor: 'smtp',
+        proveedor: 'brevo',
       });
     }
     res.json({ message: 'Notificaciones procesadas' });

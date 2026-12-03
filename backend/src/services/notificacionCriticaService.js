@@ -8,7 +8,7 @@
  *  BE-03 (HU-166): cada envío queda en `notificaciones_correo` (historial) y los fallidos se reintentan
  *                  con espera creciente desde `procesarReintentos` (lo invoca el cron o el endpoint).
  *
- * El servicio no toca la base de datos ni SMTP directamente: recibe un repositorio y una función
+ * El servicio no toca la base de datos ni el proveedor de correo directamente: recibe un repositorio y una función
  * `enviarCorreo` (por defecto los reales), de modo que se puede probar sin infraestructura.
  * El repositorio siempre devuelve objetos planos (no instancias de Sequelize).
  */
@@ -39,7 +39,7 @@ class ErrorNotificacion extends Error {
 }
 
 /**
- * Completa las dependencias que no se inyectaron. El repositorio (Sequelize) y el SMTP se cargan
+ * Completa las dependencias que no se inyectaron. El repositorio (Sequelize) y el servicio de correo se cargan
  * solo cuando hacen falta, de modo que inyectar los dos permite usar el servicio sin base de datos.
  */
 function resolverDeps(deps = {}) {
@@ -58,7 +58,7 @@ function resolverDeps(deps = {}) {
 
 const sumarMinutos = (fecha, minutos) => new Date(fecha.getTime() + minutos * 60_000);
 
-/** Evita que un SMTP colgado bloquee el registro de alertas o el worker. */
+/** Evita que un servicio de correo colgado bloquee el registro de alertas o el worker. */
 function enviarConTimeout(enviar, ms) {
   let temporizador;
   const limite = new Promise((_, rechazar) => {
@@ -71,16 +71,15 @@ function enviarConTimeout(enviar, ms) {
 // ---------------------------------------------------------------- destinatarios (HU-165)
 
 /**
- * TC-05: correos a notificar para un tipo de alerta, según los roles configurados.
- * Si todavía no hay ninguna fila guardada para el tipo se usan los roles por defecto;
- * si el administrador desactivó todos los roles, nadie recibe correo.
+ * Solo administradores activos reciben alertas críticas. Las configuraciones históricas
+ * de otros roles se ignoran; una desactivación explícita del rol Administrador sí se respeta.
  */
 async function resolverDestinatarios(tipo, deps) {
   const { repo } = deps;
-  const { hayConfiguracion, roles } = await repo.rolesConfigurados(tipo);
-  const nombresRol = hayConfiguracion ? roles : ROLES_POR_DEFECTO;
-  if (!nombresRol.length) return [];
-  const usuarios = await repo.usuariosActivosPorRol(nombresRol);
+  const { roles, administradorConfigurado } = await repo.rolesConfigurados(tipo);
+  const administradorActivo = roles.some((rol) => String(rol).trim().toLowerCase() === 'administrador');
+  if (administradorConfigurado && !administradorActivo) return [];
+  const usuarios = await repo.usuariosActivosPorRol(ROLES_POR_DEFECTO);
   const porCorreo = new Map();
   for (const usuario of usuarios) {
     const email = normalizarEmail(usuario.email);
@@ -103,6 +102,7 @@ async function intentarEnvio(registro, correo, deps) {
     await enviarConTimeout(() => enviarCorreo(registro.destinatario, correo.asunto, correo.html), timeoutEnvioMs);
     await repo.actualizarRegistro(registro, {
       estado: 'enviado',
+      proveedor: 'brevo',
       asunto: correo.asunto,
       fecha_envio: ahora(),
       intentos,
@@ -115,6 +115,7 @@ async function intentarEnvio(registro, correo, deps) {
     const proximo = agotado ? null : sumarMinutos(ahora(), calcularMinutosReintento(intentos, minutosBase));
     await repo.actualizarRegistro(registro, {
       estado: 'fallido',
+      proveedor: 'brevo',
       asunto: correo.asunto,
       fecha_envio: null,
       intentos,
@@ -173,7 +174,7 @@ async function notificarAlertaCritica(alerta, depsParciales = {}) {
         rol: rol ?? null,
         asunto: correo.asunto,
         estado: 'pendiente',
-        proveedor: 'smtp',
+        proveedor: 'brevo',
         intentos: 0,
         // Si el proceso se cae a mitad del envío, el worker lo retoma pasada la reserva.
         proximo_reintento: sumarMinutos(ahora(), MINUTOS_RESERVA),
@@ -201,6 +202,10 @@ async function procesarReintentos({ limite = 50, ...depsParciales } = {}) {
   const resumen = { revisados: 0, enviados: 0, fallidos: 0, cancelados: 0, omitidos: 0 };
   const momento = ahora();
   const candidatos = await repo.pendientesDeReintento(momento, limite);
+  const administradores = await repo.usuariosActivosPorRol(ROLES_POR_DEFECTO);
+  const correosAdministradores = new Set(
+    administradores.map((usuario) => normalizarEmail(usuario.email)).filter(Boolean),
+  );
 
   for (const registro of candidatos) {
     resumen.revisados += 1;
@@ -219,6 +224,15 @@ async function procesarReintentos({ limite = 50, ...depsParciales } = {}) {
           estado: 'fallido',
           proximo_reintento: null,
           ultimo_error: 'Reintento cancelado: la alerta ya no está activa o dejó de ser crítica',
+        });
+        resumen.cancelados += 1;
+        continue;
+      }
+      if (!correosAdministradores.has(normalizarEmail(registro.destinatario))) {
+        await repo.actualizarRegistro(registro, {
+          estado: 'fallido',
+          proximo_reintento: null,
+          ultimo_error: 'Reintento cancelado: el destinatario ya no es un usuario activo con rol Administrador',
         });
         resumen.cancelados += 1;
         continue;
@@ -275,19 +289,25 @@ async function obtenerHistorial(filtros = {}, depsParciales = {}) {
 async function obtenerConfiguracion(depsParciales = {}) {
   const { repo } = resolverDeps(depsParciales);
   const [roles, filas] = await Promise.all([repo.listarRoles(), repo.listarConfiguracion()]);
+  const rolesAdministrador = roles.filter(
+    (rol) => String(rol.nombre).trim().toLowerCase() === 'administrador',
+  );
+  const idsAdministrador = new Set(rolesAdministrador.map((rol) => Number(rol.id)));
   const porRol = new Map();
   for (const fila of filas) {
     const actual = porRol.get(Number(fila.rol_id)) ?? {};
     actual[fila.tipo_alerta] = fila.activo === true;
     porRol.set(Number(fila.rol_id), actual);
   }
-  const tiposConFilas = new Set(filas.map((fila) => fila.tipo_alerta));
+  const tiposConFilas = new Set(
+    filas.filter((fila) => idsAdministrador.has(Number(fila.rol_id))).map((fila) => fila.tipo_alerta),
+  );
   const rolesPorDefecto = new Set(ROLES_POR_DEFECTO.map((nombre) => nombre.toLowerCase()));
 
   return {
     tipos: TIPOS_NOTIFICABLES,
     roles_por_defecto: ROLES_POR_DEFECTO,
-    data: roles.map((rol) => {
+    data: rolesAdministrador.map((rol) => {
       const guardado = porRol.get(Number(rol.id)) ?? {};
       const fila = { rol_id: Number(rol.id), rol: rol.nombre };
       for (const tipo of TIPOS_NOTIFICABLES) {
@@ -302,10 +322,7 @@ async function obtenerConfiguracion(depsParciales = {}) {
 }
 
 /**
- * TC-05: guarda qué roles reciben cada tipo de alerta.
- * `destinatarios` = [{ rol_id, riesgo_vencimiento: boolean, bajo_stock: boolean }]; los roles
- * que no se envían quedan como estaban. Si se guarda un tipo por primera vez, el resto de
- * roles queda explícitamente desactivado (para que dejen de aplicar los valores por defecto).
+ * Guarda las preferencias por tipo del único rol permitido: Administrador.
  */
 async function guardarConfiguracion(destinatarios, depsParciales = {}) {
   const { repo } = resolverDeps(depsParciales);
@@ -314,11 +331,18 @@ async function guardarConfiguracion(destinatarios, depsParciales = {}) {
   }
   const roles = await repo.listarRoles();
   const idsRol = new Set(roles.map((rol) => Number(rol.id)));
+  const rolesAdministrador = roles.filter(
+    (rol) => String(rol.nombre).trim().toLowerCase() === 'administrador',
+  );
+  const idsAdministrador = new Set(rolesAdministrador.map((rol) => Number(rol.id)));
   const cambios = new Map();
   for (const item of destinatarios) {
     const rolId = Number(item?.rol_id);
     if (!Number.isInteger(rolId) || !idsRol.has(rolId)) {
       throw new ErrorNotificacion(`El rol ${item?.rol_id} no existe`, 404);
+    }
+    if (!idsAdministrador.has(rolId)) {
+      throw new ErrorNotificacion('Solo el rol Administrador puede recibir alertas por correo');
     }
     const fila = { rol_id: rolId };
     for (const tipo of TIPOS_NOTIFICABLES) {
@@ -333,12 +357,14 @@ async function guardarConfiguracion(destinatarios, depsParciales = {}) {
 
   // Si un tipo aún no tenía filas, materializa el estado actual (valores por defecto) de los demás roles.
   const existentes = await repo.listarConfiguracion();
-  const tiposConFilas = new Set(existentes.map((fila) => fila.tipo_alerta));
+  const tiposConFilas = new Set(
+    existentes.filter((fila) => idsAdministrador.has(Number(fila.rol_id))).map((fila) => fila.tipo_alerta),
+  );
   const rolesPorDefecto = new Set(ROLES_POR_DEFECTO.map((nombre) => nombre.toLowerCase()));
   const filasAGuardar = [];
   for (const tipo of TIPOS_NOTIFICABLES) {
     if (!tiposConFilas.has(tipo)) {
-      for (const rol of roles) {
+      for (const rol of rolesAdministrador) {
         if (cambios.get(Number(rol.id))?.[tipo] !== undefined) continue;
         filasAGuardar.push({
           rol_id: Number(rol.id),

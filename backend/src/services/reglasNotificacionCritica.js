@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * US-32 — Reglas puras (sin base de datos ni SMTP) de la notificación de alertas críticas.
+ * US-32 — Reglas puras (sin base de datos ni proveedor de correo) de las alertas críticas.
  * Se mantienen aparte para poder probarlas de forma aislada.
  */
 
@@ -17,8 +17,8 @@ const TIPOS_NOTIFICABLES = ['riesgo_vencimiento', 'bajo_stock'];
  */
 const SEVERIDADES_CRITICAS = ['critica', 'alta'];
 
-/** Roles que reciben las alertas cuando todavía no hay ninguna configuración guardada para el tipo. */
-const ROLES_POR_DEFECTO = ['Encargado de Almacén'];
+/** Único rol que puede recibir alertas críticas por correo. */
+const ROLES_POR_DEFECTO = ['Administrador'];
 
 const ESTADOS_ABIERTOS = ['nueva', 'vista'];
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

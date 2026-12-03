@@ -61,12 +61,55 @@ test('enviarCorreo falla explícitamente si falta BREVO_API_KEY', async () => {
   }
 });
 
+test('enviarCorreo rechaza una clave SMTP antes de llamar a la API REST', async () => {
+  const originalApiKey = config.BREVO_API_KEY;
+  const originalFetch = global.fetch;
+  let fetchLlamado = false;
+
+  try {
+    config.BREVO_API_KEY = 'xsmtpsib-test-key';
+    global.fetch = async () => {
+      fetchLlamado = true;
+      return { ok: true };
+    };
+    const { enviarCorreo } = cargarServicioNuevo();
+    await assert.rejects(enviarCorreo('destino@example.com', 'Asunto', '<p>Contenido</p>'), {
+      message: 'BREVO_API_KEY contiene una clave SMTP; usa una clave API REST de Brevo',
+    });
+    assert.equal(fetchLlamado, false);
+  } finally {
+    config.BREVO_API_KEY = originalApiKey;
+    global.fetch = originalFetch;
+    delete require.cache[servicePath];
+  }
+});
+
+test('enviarCorreo falla explícitamente si no hay remitente configurado', async () => {
+  const originalApiKey = config.BREVO_API_KEY;
+  const originalFrom = config.EMAIL_FROM;
+
+  try {
+    config.BREVO_API_KEY = 'brevo-test-key';
+    config.EMAIL_FROM = '';
+    const { enviarCorreo } = cargarServicioNuevo();
+    await assert.rejects(enviarCorreo('destino@example.com', 'Asunto', '<p>Contenido</p>'), {
+      message: 'La configuración de correo está incompleta (falta EMAIL_FROM)',
+    });
+  } finally {
+    config.BREVO_API_KEY = originalApiKey;
+    config.EMAIL_FROM = originalFrom;
+    delete require.cache[servicePath];
+  }
+});
+
 test('enviarCorreo reporta errores de la API de Brevo', async () => {
   const originalApiKey = config.BREVO_API_KEY;
+  const originalFrom = config.EMAIL_FROM;
   const originalFetch = global.fetch;
 
   try {
     config.BREVO_API_KEY = 'brevo-test-key';
+    config.EMAIL_FROM = 'stockia@example.com';
     global.fetch = async () => ({
       ok: false,
       status: 401,
@@ -78,6 +121,7 @@ test('enviarCorreo reporta errores de la API de Brevo', async () => {
     });
   } finally {
     config.BREVO_API_KEY = originalApiKey;
+    config.EMAIL_FROM = originalFrom;
     global.fetch = originalFetch;
     delete require.cache[servicePath];
   }

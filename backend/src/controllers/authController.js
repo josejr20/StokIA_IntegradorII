@@ -138,8 +138,9 @@ const forgotPassword = async (req, res) => {
   } catch (error) {
     await tokenRecuperacion.update({ usado: true });
     logger.error(`No se pudo enviar el enlace de recuperación: ${error.message}`);
-    const mensaje = error.code === 'EAUTH'
-      ? 'El servidor SMTP rechazó las credenciales. Usa una contraseña de aplicación.'
+    const mensaje = error.message.includes('Brevo respondió 401')
+      || error.message.includes('BREVO_API_KEY contiene una clave SMTP')
+      ? 'Brevo rechazó la clave configurada. Usa una clave API REST vigente en BREVO_API_KEY.'
       : 'El servicio de correo no está disponible.';
     return res.status(503).json({ error: mensaje });
   }
